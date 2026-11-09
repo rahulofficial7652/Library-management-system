@@ -8,6 +8,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 import java.time.LocalDateTime;
 import java.util.UUID;
@@ -21,7 +22,7 @@ public class GlobalExceptionHandler {
             log.error("Internal Server Error [TraceId: {}] on path: {} -message: {}", traceId, request.getRequestURI(), message
             );
         } else {
-            log.warn("Client Error [TraceId: {}] on path: {} -status: {} -message: {}", traceId, request.getRequestURL(), status.value(), message);
+            log.warn("Client Error [TraceId: {}] on path: {} -status: {} -message: {}", traceId, request.getRequestURI(), status.value(), message);
         }
         ErrorResponseDTO errorResponseDTO = ErrorResponseDTO.builder()
                 .traceId(traceId)
@@ -50,8 +51,8 @@ public class GlobalExceptionHandler {
     }
 
     @ExceptionHandler(IllegalArgumentException.class)
-    public ResponseEntity<ErrorResponseDTO> handleIllegalArgument(IllegalAccessException illegalAccessException, HttpServletRequest request) {
-        return buildResponse(HttpStatus.BAD_REQUEST, illegalAccessException.getMessage(), request);
+    public ResponseEntity<ErrorResponseDTO> handleIllegalArgument(IllegalArgumentException illegalArgumentException, HttpServletRequest request) {
+        return buildResponse(HttpStatus.BAD_REQUEST, illegalArgumentException.getMessage(), request);
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
@@ -67,5 +68,10 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ErrorResponseDTO> handleException(Exception exception, HttpServletRequest request) {
         return buildResponse(HttpStatus.INTERNAL_SERVER_ERROR, exception.getMessage(), request);
+    }
+
+    @ExceptionHandler(NoResourceFoundException.class)
+    public ResponseEntity<ErrorResponseDTO> handleNoResourceFound(NoResourceFoundException ex, HttpServletRequest request) {
+        return buildResponse(HttpStatus.NOT_FOUND, "The requested endpoint does not exist: " + request.getRequestURI(), request);
     }
 }

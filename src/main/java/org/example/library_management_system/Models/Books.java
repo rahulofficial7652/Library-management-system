@@ -30,8 +30,7 @@ public class Books {
     private int bookLength;
     private int price;
     private String bookUrl;
-    @Enumerated(EnumType.STRING)
-    private BookEnums.BookCategory bookCategory;
+
     @Enumerated(EnumType.STRING)
     private BookEnums.BookType bookType;
 
@@ -42,6 +41,10 @@ public class Books {
             inverseJoinColumns = @JoinColumn(name = "user_id")
     )
     private Set<User> users;
+
+    @JoinColumn(name = "category_id")
+    @ManyToOne(fetch = FetchType.LAZY)
+    Categories category;
 
     @Column(name = "is_deleted")
     private boolean isDeleted = false; //default delete will false.

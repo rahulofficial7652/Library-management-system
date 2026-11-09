@@ -22,7 +22,7 @@ public class User {
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
-    @NotNull
+    @NotBlank(message = "Username ise required")
     private String username;
 
     @NotBlank(message = "Email field cannot be left blank")
@@ -35,7 +35,7 @@ public class User {
     private int age;
     private String contact;
 
-    @ManyToMany(mappedBy = "users")
+    @ManyToMany(mappedBy = "users", fetch = FetchType.LAZY)
     private Set<Books> borrowedBooks;
 
     @Enumerated(EnumType.STRING)
