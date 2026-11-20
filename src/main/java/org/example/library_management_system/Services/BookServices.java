@@ -25,13 +25,11 @@ public class BookServices {
 
     private final BookRepository bookRepository;
     private final CategoriesRepository categoriesRepository;
-    private final ValidateAdmin validateAdmin;
 
     // +++++++++++++++++++++++++++ Book Add Service ++++++++++++++++++++++++++++++++++++++++++++++++++ \\
     @Transactional
-    public BookResponseDTO addBook(BookRequestDTO bookRequestDTO, UUID userId) {
+    public BookResponseDTO addBook(BookRequestDTO bookRequestDTO) {
 
-        validateAdmin.validateAdmin(userId);
         boolean existBook = bookRepository.existsByBookTitleAndAuthorNameAndIsDeletedFalse(
                 bookRequestDTO.getTitle(),
                 bookRequestDTO.getAuthor()
@@ -56,8 +54,7 @@ public class BookServices {
 
     // +++++++++++++++++++++++++++ Book Update Service ++++++++++++++++++++++++++++++++++++++++++++++++++ \\
     @Transactional
-    public BookResponseDTO updateBook(BookRequestDTO bookRequestDTO, UUID bookId, UUID userId) {
-        validateAdmin.validateAdmin(userId);
+    public BookResponseDTO updateBook(BookRequestDTO bookRequestDTO, UUID bookId) {
 
         Books book = findActiveBookById(bookId);
         Categories categories = categoriesRepository.findByNameIgnoreCaseAndIsDeletedFalse(bookRequestDTO.getCategory().trim()).orElseThrow(() -> new ResourceNotFoundException("Category" + bookRequestDTO.getCategory() + "no found"));
@@ -75,8 +72,7 @@ public class BookServices {
 
     // +++++++++++++++++++++++++++ Book Delete Service ++++++++++++++++++++++++++++++++++++++++++++++++++ \\
     @Transactional
-    public String deleteBook(UUID userId, UUID bookId) {
-        validateAdmin.validateAdmin(userId);
+    public String deleteBook(UUID bookId) {
 
         Books findBook = findActiveBookById(bookId);
 

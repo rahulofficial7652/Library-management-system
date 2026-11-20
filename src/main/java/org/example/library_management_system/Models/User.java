@@ -23,6 +23,7 @@ public class User {
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
     @NotBlank(message = "Username ise required")
+    @Column(unique = true)
     private String username;
 
     @NotBlank(message = "Email field cannot be left blank")

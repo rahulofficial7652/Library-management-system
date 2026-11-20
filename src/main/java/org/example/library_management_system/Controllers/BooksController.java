@@ -8,6 +8,7 @@ import org.example.library_management_system.Dtos.BookDtos.BookResponseDTO;
 import org.example.library_management_system.Services.BookServices;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -20,9 +21,10 @@ public class BooksController {
 
     private final BookServices bookServices;
 
-    @PostMapping("/addBook/user/{userId}")
-    public ResponseEntity<BookResponseDTO> createBookController(@Valid @RequestBody BookRequestDTO bookRequestDTO, @PathVariable UUID userId){
-        BookResponseDTO responseDTO = bookServices.addBook(bookRequestDTO, userId);
+    @PreAuthorize("hasRole('ADMIN')")
+    @PostMapping("/addBook")
+    public ResponseEntity<BookResponseDTO> createBookController(@Valid @RequestBody BookRequestDTO bookRequestDTO){
+        BookResponseDTO responseDTO = bookServices.addBook(bookRequestDTO);
         return ResponseEntity.status(HttpStatus.CREATED).body(responseDTO);
     }
 
@@ -32,17 +34,18 @@ public class BooksController {
         return ResponseEntity.ok(responseDTOS);
     }
 
-
-    @PatchMapping("/updateBook/{bookId}/user/{userId}")
-    public ResponseEntity<BookResponseDTO> updateBookController(@Valid @RequestBody BookRequestDTO bookRequestDTO, @PathVariable UUID bookId, @PathVariable UUID userId){
-        BookResponseDTO responseDTO = bookServices.updateBook(bookRequestDTO, bookId, userId);
+    @PreAuthorize("hasRole('ADMIN')")
+    @PatchMapping("/updateBook/{bookId}")
+    public ResponseEntity<BookResponseDTO> updateBookController(@Valid @RequestBody BookRequestDTO bookRequestDTO, @PathVariable UUID bookId){
+        BookResponseDTO responseDTO = bookServices.updateBook(bookRequestDTO, bookId);
 
         return ResponseEntity.status(HttpStatus.OK).body(responseDTO);
     }
 
-    @DeleteMapping("/deleteBook/{bookId}/user/{userId}")
-    public ResponseEntity<String> deleteBookController(@Valid @PathVariable UUID bookId, @PathVariable UUID userId){
-        String deleteResponse = bookServices.deleteBook(userId, bookId);
+    @PreAuthorize("hasRole('ADMIN')")
+    @DeleteMapping("/deleteBook/{bookId}")
+    public ResponseEntity<String> deleteBookController(@Valid @PathVariable UUID bookId){
+        String deleteResponse = bookServices.deleteBook(bookId);
         return ResponseEntity.ok(deleteResponse);
     }
 

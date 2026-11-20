@@ -21,6 +21,7 @@ public class Categories {
     private String name;
     private String description;
     private boolean isDeleted = false;
+    private LocalDateTime deletedTime;
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;

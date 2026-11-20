@@ -9,7 +9,8 @@ import lombok.NoArgsConstructor;
 @AllArgsConstructor
 @NoArgsConstructor
 public class LoginRequestDTO {
+    //next step : add email or username any method
 
-    private String username;
+    private String email;
     private String password;
 }
