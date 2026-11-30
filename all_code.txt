@@ -93,6 +93,21 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ErrorResponseDTO> handleNoResourceFound(NoResourceFoundException ex, HttpServletRequest request) {
         return buildResponse(HttpStatus.NOT_FOUND, "The requested endpoint does not exist: " + request.getRequestURI(), request);
     }
+
+    @ExceptionHandler(org.springframework.security.authentication.BadCredentialsException.class)
+    public ResponseEntity<ErrorResponseDTO> handleBadCredentials(Exception ex, HttpServletRequest request) {
+        return buildResponse(HttpStatus.UNAUTHORIZED, "Invalid email or password", request);
+    }
+
+    @ExceptionHandler(org.springframework.security.access.AccessDeniedException.class)
+    public ResponseEntity<ErrorResponseDTO> handleAccessDenied(Exception ex, HttpServletRequest request) {
+        return buildResponse(HttpStatus.FORBIDDEN, "You do not have permission to access this resource", request);
+    }
+
+    @ExceptionHandler(io.jsonwebtoken.JwtException.class)
+    public ResponseEntity<ErrorResponseDTO> handleJwtException(io.jsonwebtoken.JwtException ex, HttpServletRequest request) {
+        return buildResponse(HttpStatus.UNAUTHORIZED, "Invalid or expired JWT token", request);
+    }
 }
 -e 
 
@@ -180,6 +195,7 @@ public interface BookRepository extends JpaRepository <Books, UUID> {
    List<Books> findByIsDeletedFalse();
 
     Optional<Books> findByIdAndIsDeletedFalse(UUID uuid);
+    boolean existsByBookTitleAndAuthorNameAndIdNotAndIsDeletedFalse(String title, String author, UUID id);
 }
 -e 
 
@@ -271,6 +287,7 @@ public class CategoriesServices {
 === src/main/java/org/example/library_management_system/Services/BookServices.java ===
 package org.example.library_management_system.Services;
 
+import jakarta.validation.constraints.NotBlank;
 import lombok.RequiredArgsConstructor;
 import org.example.library_management_system.Dtos.BookDtos.BookRequestDTO;
 import org.example.library_management_system.Dtos.BookDtos.BookResponseDTO;
@@ -281,7 +298,6 @@ import org.example.library_management_system.Models.Books;
 import org.example.library_management_system.Models.Categories;
 import org.example.library_management_system.Repository.BookRepository;
 import org.example.library_management_system.Repository.CategoriesRepository;
-import org.example.library_management_system.Security.ValidateAdmin;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -296,13 +312,11 @@ public class BookServices {
 
     private final BookRepository bookRepository;
     private final CategoriesRepository categoriesRepository;
-    private final ValidateAdmin validateAdmin;
 
     // +++++++++++++++++++++++++++ Book Add Service ++++++++++++++++++++++++++++++++++++++++++++++++++ \\
     @Transactional
-    public BookResponseDTO addBook(BookRequestDTO bookRequestDTO, UUID userId) {
+    public BookResponseDTO addBook(BookRequestDTO bookRequestDTO) {
 
-        validateAdmin.validateAdmin(userId);
         boolean existBook = bookRepository.existsByBookTitleAndAuthorNameAndIsDeletedFalse(
                 bookRequestDTO.getTitle(),
                 bookRequestDTO.getAuthor()
@@ -319,7 +333,9 @@ public class BookServices {
         book.setPrice(bookRequestDTO.getPrice());
         book.setBookLength(bookRequestDTO.getLength());
         book.setCategory(categories);
-        book.setBookType(BookEnums.BookType.valueOf(bookRequestDTO.getType().toUpperCase().trim()));
+        book.setBookType(parseBookType(bookRequestDTO.getType()));
+        book.setTotalCopies(bookRequestDTO.getTotalCopies());
+        book.setAvailableCopies(bookRequestDTO.getTotalCopies());
 
         Books saveBook = bookRepository.save(book);
         return mapToResponseDTO(saveBook);
@@ -327,18 +343,34 @@ public class BookServices {
 
     // +++++++++++++++++++++++++++ Book Update Service ++++++++++++++++++++++++++++++++++++++++++++++++++ \\
     @Transactional
-    public BookResponseDTO updateBook(BookRequestDTO bookRequestDTO, UUID bookId, UUID userId) {
-        validateAdmin.validateAdmin(userId);
+    public BookResponseDTO updateBook(BookRequestDTO bookRequestDTO, UUID bookId) {
 
         Books book = findActiveBookById(bookId);
+        boolean existBook = bookRepository.existsByBookTitleAndAuthorNameAndIdNotAndIsDeletedFalse(
+                bookRequestDTO.getTitle(),
+                bookRequestDTO.getAuthor(),
+                bookId
+        );
+        if (existBook) {
+            throw new ResourceConflictException("This book by the same author already exists");
+        }
+
         Categories categories = categoriesRepository.findByNameIgnoreCaseAndIsDeletedFalse(bookRequestDTO.getCategory().trim()).orElseThrow(() -> new ResourceNotFoundException("Category" + bookRequestDTO.getCategory() + "no found"));
+
+        int currentlyIssued = book.getTotalCopies() - book.getAvailableCopies();
+        int newTotal = bookRequestDTO.getTotalCopies();
+        if (newTotal < currentlyIssued) {
+            throw new IllegalArgumentException("Total copies cannot be less than currently issued copies (" + currentlyIssued + ")");
+        }
+        book.setTotalCopies(newTotal);
+        book.setAvailableCopies(newTotal - currentlyIssued);
 
         book.setBookTitle(bookRequestDTO.getTitle());
         book.setAuthorName(bookRequestDTO.getAuthor());
         book.setPrice(bookRequestDTO.getPrice());
         book.setBookLength(bookRequestDTO.getLength());
         book.setCategory(categories);
-        book.setBookType(BookEnums.BookType.valueOf(bookRequestDTO.getType().toUpperCase().trim()));
+        book.setBookType(parseBookType(bookRequestDTO.getType()));
 
         Books updateBook = bookRepository.save(book);
         return mapToResponseDTO(updateBook);
@@ -346,8 +378,7 @@ public class BookServices {
 
     // +++++++++++++++++++++++++++ Book Delete Service ++++++++++++++++++++++++++++++++++++++++++++++++++ \\
     @Transactional
-    public String deleteBook(UUID userId, UUID bookId) {
-        validateAdmin.validateAdmin(userId);
+    public String deleteBook(UUID bookId) {
 
         Books findBook = findActiveBookById(bookId);
 
@@ -371,6 +402,17 @@ public class BookServices {
                 .orElseThrow(() -> new ResourceNotFoundException("Book not found with id: " + bookId));
     }
 
+    private BookEnums.BookType parseBookType(String type) {
+        if (type == null || type.isBlank()) {
+            throw new IllegalArgumentException("Book type cannot be blank");
+        }
+        try {
+            return BookEnums.BookType.valueOf(type.toUpperCase().trim());
+        } catch (IllegalArgumentException e) {
+            throw new IllegalArgumentException("Invalid book type: " + type + ". Allowed values: " + java.util.Arrays.toString(BookEnums.BookType.values()));
+        }
+    }
+
     private BookResponseDTO mapToResponseDTO(Books book) {
         return BookResponseDTO.builder()
                 .id(book.getId())
@@ -380,6 +422,8 @@ public class BookServices {
                 .length(book.getBookLength())
                 .bookUrl(book.getBookUrl())
                 .createdAt(book.getCreatedAt())
+                .totalCopies(book.getTotalCopies())
+                .availableCopies(book.getAvailableCopies())
                 .category(book.getCategory() != null ? book.getCategory().getName() : null)
                 .type(book.getBookType() != null ? book.getBookType().name() : null)
                 .build();
@@ -396,11 +440,11 @@ import org.example.library_management_system.Dtos.AuthDtos.LoginResponseDTO;
 import org.example.library_management_system.Dtos.AuthDtos.RegisterRequestDTO;
 import org.example.library_management_system.Dtos.AuthDtos.RegisterResponseDTO;
 import org.example.library_management_system.Enums.UserEnum;
+import org.example.library_management_system.Exceptions.ResourceConflictException;
 import org.example.library_management_system.Exceptions.ResourceNotFoundException;
 import org.example.library_management_system.Models.User;
 import org.example.library_management_system.Repository.UserRepository;
 import org.example.library_management_system.Security.JwtServices;
-import org.springframework.http.HttpStatus;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
@@ -408,7 +452,6 @@ import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
-import org.springframework.web.server.ResponseStatusException;
 
 import java.util.Optional;
 
@@ -425,7 +468,7 @@ public class AuthServices {
     // ++++++++++++++++++++++++ User Registration Services ++++++++++++++++++++++++++++++++++++ \\
     public RegisterResponseDTO registerService(RegisterRequestDTO signupRequestDTO) {
         if (userRepository.existsByEmail(signupRequestDTO.getEmail())) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Email already registered");
+            throw new ResourceConflictException("Email already registered");
         }
 
         User user = new User();
@@ -463,7 +506,7 @@ public class AuthServices {
 
         return new LoginResponseDTO(
                 user.getId(),
-                user.getUsername(),
+                user.getEmail(),
                 token
         );
     }
@@ -486,11 +529,10 @@ import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
 
 import java.time.LocalDateTime;
-import java.util.Set;
-import java.util.UUID;
+import java.util.*;
 
 @Entity
-@Table(name = "Books")
+@Table(name = "books")
 @Getter
 @Setter
 public class Books {
@@ -504,42 +546,98 @@ public class Books {
 
     @NotBlank(message = "Author Name is required")
     private String authorName;
+
     private int bookLength;
     private int price;
     private String bookUrl;
 
+    @Column(nullable = false)
+    private Integer totalCopies;
+
+    @Column(nullable = false)
+    private Integer availableCopies;
+
+    @Version
+    private Long version;
+
     @Enumerated(EnumType.STRING)
     private BookEnums.BookType bookType;
 
-    @ManyToMany(fetch = FetchType.LAZY)
-    @JoinTable(
-            name = "User_Books",
-            joinColumns = @JoinColumn(name = "book_id"),
-            inverseJoinColumns = @JoinColumn(name = "user_id")
-    )
-    private Set<User> users;
+    @OneToMany(mappedBy = "book", fetch = FetchType.LAZY)
+    private List<BookBorrowRecord> borrowRecords = new ArrayList<>();
 
     @JoinColumn(name = "category_id")
     @ManyToOne(fetch = FetchType.LAZY)
-    Categories category;
+    private Categories category;
 
     @Column(name = "is_deleted")
-    private boolean isDeleted = false; //default delete will false.
+    private boolean isDeleted = false;
 
     @Column(name = "deleted_at")
     private LocalDateTime deletedAt;
 
     private LocalDateTime bookPublishDate;
+
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
+
     @UpdateTimestamp
     @Column(name = "updated_at", nullable = false)
     private LocalDateTime updatedAt;
+}-e 
 
 
-}
--e 
+=== src/main/java/org/example/library_management_system/Models/BookBorrowRecord.java ===
+package org.example.library_management_system.Models;
+
+import jakarta.persistence.*;
+import lombok.*;
+import org.hibernate.annotations.CreationTimestamp;
+
+import java.time.LocalDateTime;
+import java.util.UUID;
+
+@Entity
+@Table(name = "book_borrow_records")
+@Getter
+@Setter
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
+public class BookBorrowRecord {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.UUID)
+    private UUID id;
+
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "user_id", nullable = false)
+    private User user;
+
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "book_id", nullable = false)
+    private Books book;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    private BorrowStatus status;
+
+    @CreationTimestamp
+    @Column(name = "issued_at", nullable = false, updatable = false)
+    private LocalDateTime issuedAt;
+
+    @Column(name = "due_date", nullable = false)
+    private LocalDateTime dueDate;
+
+    @Column(name = "returned_at")
+    private LocalDateTime returnedAt;
+
+    public enum BorrowStatus {
+        ISSUED,
+        RETURNED
+    }
+}-e 
 
 
 === src/main/java/org/example/library_management_system/Models/Categories.java ===
@@ -584,7 +682,6 @@ package org.example.library_management_system.Models;
 import jakarta.persistence.*;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotNull;
 import lombok.Getter;
 import lombok.Setter;
 import org.example.library_management_system.Enums.UserEnum;
@@ -592,8 +689,7 @@ import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
 
 import java.time.LocalDateTime;
-import java.util.Set;
-import java.util.UUID;
+import java.util.*;
 
 @Entity
 @Table(name = "Users")
@@ -617,8 +713,9 @@ public class User {
     private int age;
     private String contact;
 
-    @ManyToMany(mappedBy = "users", fetch = FetchType.LAZY)
-    private Set<Books> borrowedBooks;
+    // Purana @ManyToMany wala Set<Books> borrowedBooks hata kar yeh lagao:
+    @OneToMany(mappedBy = "user", fetch = FetchType.LAZY)
+    private List<BookBorrowRecord> borrowRecords = new ArrayList<>();
 
     @Enumerated(EnumType.STRING)
     private UserEnum.Role role;
@@ -703,7 +800,11 @@ public class SecurityConfig {
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
                         // Public endpoints (Register, Login, Get Books/Categories)
-                        .requestMatchers("/api/v1/auth/**").permitAll()
+                        .requestMatchers("/api/v1/auth/**",
+                                "/v3/api-docs/**",
+                                "/swagger-ui/**",
+                                "/swagger-ui.html"
+                        ).permitAll()
                         .requestMatchers("/api/v1/getAllBooks", "/api/v1/getAllCategories").permitAll()
                         .anyRequest().authenticated()
                 )
@@ -787,36 +888,6 @@ public class JwtServices {
 -e 
 
 
-=== src/main/java/org/example/library_management_system/Security/ValidateAdmin.java ===
-package org.example.library_management_system.Security;
-
-import lombok.RequiredArgsConstructor;
-import org.example.library_management_system.Enums.UserEnum;
-import org.example.library_management_system.Exceptions.ResourceNotFoundException;
-import org.example.library_management_system.Exceptions.UnauthorizedException;
-import org.example.library_management_system.Models.User;
-import org.example.library_management_system.Repository.UserRepository;
-import org.springframework.stereotype.Component;
-
-import java.util.UUID;
-
-@Component
-@RequiredArgsConstructor
-public class ValidateAdmin {
-    private final UserRepository userRepository;
-
-    public void validateAdmin(UUID userId){
-        User user = userRepository.findById(userId)
-                .orElseThrow(()-> new ResourceNotFoundException("User not found"+ userId));
-        if(user.getRole() != UserEnum.Role.ADMIN){
-            throw new UnauthorizedException("You are not authorized");
-        }
-    }
-}
-
--e 
-
-
 === src/main/java/org/example/library_management_system/Security/JwtAuthFilter.java ===
 package org.example.library_management_system.Security;
 
@@ -832,6 +903,7 @@ import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.web.authentication.WebAuthenticationDetailsSource;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
+import org.springframework.web.servlet.HandlerExceptionResolver;
 
 import java.io.IOException;
 
@@ -841,39 +913,40 @@ public class JwtAuthFilter extends OncePerRequestFilter {
 
     private final JwtServices jwtService;
     private final CustomUserDetailsService userDetailsService;
+    private final HandlerExceptionResolver handlerExceptionResolver;
 
     @Override
     protected void doFilterInternal(HttpServletRequest request,
                                     @NonNull HttpServletResponse response,
                                     @NonNull FilterChain filterChain) throws ServletException, IOException {
-
         final String authHeader = request.getHeader("Authorization");
 
-        // Agar header nahi hai ya Bearer se start nahi hota, toh aage badhne do
         if (authHeader == null || !authHeader.startsWith("Bearer ")) {
             filterChain.doFilter(request, response);
             return;
         }
 
-        final String jwt = authHeader.substring(7);
-        final String userEmail = jwtService.extractUsername(jwt);
+        try {
+            final String jwt = authHeader.substring(7);
+            final String userEmail = jwtService.extractUsername(jwt);
 
-        // Agar email mila aur user abhi tak context mein authenticated nahi hai
-        if (userEmail != null && SecurityContextHolder.getContext().getAuthentication() == null) {
-            UserDetails userDetails = userDetailsService.loadUserByUsername(userEmail);
+            if (userEmail != null && SecurityContextHolder.getContext().getAuthentication() == null) {
+                UserDetails userDetails = userDetailsService.loadUserByUsername(userEmail);
 
-            if (jwtService.isTokenValid(jwt, userDetails)) {
-                UsernamePasswordAuthenticationToken authToken = new UsernamePasswordAuthenticationToken(
-                        userDetails,
-                        null,
-                        userDetails.getAuthorities()
-                );
-                authToken.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
-                SecurityContextHolder.getContext().setAuthentication(authToken);
+                if (jwtService.isTokenValid(jwt, userDetails)) {
+                    UsernamePasswordAuthenticationToken authToken = new UsernamePasswordAuthenticationToken(
+                            userDetails,
+                            null,
+                            userDetails.getAuthorities()
+                    );
+                    authToken.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
+                    SecurityContextHolder.getContext().setAuthentication(authToken);
+                }
             }
+            filterChain.doFilter(request, response);
+        } catch (Exception ex) {
+            handlerExceptionResolver.resolveException(request, response, null, ex);
         }
-
-        filterChain.doFilter(request, response);
     }
 }-e 
 
@@ -941,6 +1014,9 @@ public class LoginResponseDTO {
 === src/main/java/org/example/library_management_system/Dtos/AuthDtos/RegisterRequestDTO.java ===
 package org.example.library_management_system.Dtos.AuthDtos;
 
+import jakarta.validation.constraints.Email;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -953,7 +1029,10 @@ import lombok.NoArgsConstructor;
 @Builder
 public class RegisterRequestDTO {
     private String userName;
+    @NotBlank
+    @Email
     private String email;
+    @Size(min = 6)
     private String password;
 }
 -e 
@@ -962,6 +1041,9 @@ public class RegisterRequestDTO {
 === src/main/java/org/example/library_management_system/Dtos/AuthDtos/LoginRequestDTO.java ===
 package org.example.library_management_system.Dtos.AuthDtos;
 
+import jakarta.validation.constraints.Email;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
@@ -972,8 +1054,11 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor
 public class LoginRequestDTO {
     //next step : add email or username any method
-
+    @NotBlank
+    @Email
     private String email;
+    @NotBlank
+    @Size(min = 6)
     private String password;
 }
 -e 
@@ -1049,6 +1134,8 @@ public class BookResponseDTO {
     private String category;
     private String type;
     private String bookUrl;
+    private Integer totalCopies;
+    private Integer availableCopies;
     private LocalDateTime createdAt;
 }
 -e 
@@ -1058,6 +1145,7 @@ public class BookResponseDTO {
 package org.example.library_management_system.Dtos.BookDtos;
 
 
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
@@ -1083,6 +1171,9 @@ public class BookRequestDTO {
     private String category;
     @NotBlank(message = "Type is required")
     private String type;
+    @NotNull(message = "Total copies is required")
+    @Min(value = 1, message = "At least 1 copy is required")
+    private Integer totalCopies;
 }
 -e 
 
@@ -1135,7 +1226,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-@RequestMapping("/api/v1")
+@RequestMapping("/api/v1/auth")
 @RequiredArgsConstructor
 public class AuthController {
     private final AuthServices authServices;
@@ -1145,7 +1236,7 @@ public class AuthController {
         return ResponseEntity.status(HttpStatus.CREATED).body(authServices.registerService(registerRequestDTO));
     }
 
-    @PostMapping("loginUser")
+    @PostMapping("/loginUser")
     public ResponseEntity<LoginResponseDTO> userLoginController(@Valid @RequestBody LoginRequestDTO loginRequestDTO){
         return ResponseEntity.status(HttpStatus.OK).body(authServices.loginService(loginRequestDTO));
     }
@@ -1171,7 +1262,7 @@ import java.util.UUID;
 
 @RestController
 @RequiredArgsConstructor
-@RequestMapping("api/v1")
+@RequestMapping("/api/v1")
 public class CategoriesController {
     private final CategoriesServices categoriesServices;
 
@@ -1229,10 +1320,10 @@ public class BooksController {
 
     private final BookServices bookServices;
 
-    @PreAuthorize("hasRole('ADMIN)")
+    @PreAuthorize("hasRole('ADMIN')")
     @PostMapping("/addBook")
-    public ResponseEntity<BookResponseDTO> createBookController(@Valid @RequestBody BookRequestDTO bookRequestDTO, @PathVariable UUID userId){
-        BookResponseDTO responseDTO = bookServices.addBook(bookRequestDTO, userId);
+    public ResponseEntity<BookResponseDTO> createBookController(@Valid @RequestBody BookRequestDTO bookRequestDTO){
+        BookResponseDTO responseDTO = bookServices.addBook(bookRequestDTO);
         return ResponseEntity.status(HttpStatus.CREATED).body(responseDTO);
     }
 
@@ -1242,18 +1333,18 @@ public class BooksController {
         return ResponseEntity.ok(responseDTOS);
     }
 
-    @PreAuthorize("hasRole('ADMIN)")
-    @PatchMapping("/updateBook")
-    public ResponseEntity<BookResponseDTO> updateBookController(@Valid @RequestBody BookRequestDTO bookRequestDTO, @PathVariable UUID bookId, @PathVariable UUID userId){
-        BookResponseDTO responseDTO = bookServices.updateBook(bookRequestDTO, bookId, userId);
+    @PreAuthorize("hasRole('ADMIN')")
+    @PatchMapping("/updateBook/{bookId}")
+    public ResponseEntity<BookResponseDTO> updateBookController(@Valid @RequestBody BookRequestDTO bookRequestDTO, @PathVariable UUID bookId){
+        BookResponseDTO responseDTO = bookServices.updateBook(bookRequestDTO, bookId);
 
         return ResponseEntity.status(HttpStatus.OK).body(responseDTO);
     }
 
-    @PreAuthorize("hasRole('ADMIN)")
-    @DeleteMapping("/deleteBook")
-    public ResponseEntity<String> deleteBookController(@Valid @PathVariable UUID bookId, @PathVariable UUID userId){
-        String deleteResponse = bookServices.deleteBook(userId, bookId);
+    @PreAuthorize("hasRole('ADMIN')")
+    @DeleteMapping("/deleteBook/{bookId}")
+    public ResponseEntity<String> deleteBookController(@Valid @PathVariable UUID bookId){
+        String deleteResponse = bookServices.deleteBook(bookId);
         return ResponseEntity.ok(deleteResponse);
     }
 

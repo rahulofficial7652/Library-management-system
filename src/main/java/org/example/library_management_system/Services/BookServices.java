@@ -1,5 +1,6 @@
 package org.example.library_management_system.Services;
 
+import jakarta.validation.constraints.NotBlank;
 import lombok.RequiredArgsConstructor;
 import org.example.library_management_system.Dtos.BookDtos.BookRequestDTO;
 import org.example.library_management_system.Dtos.BookDtos.BookResponseDTO;
@@ -10,7 +11,6 @@ import org.example.library_management_system.Models.Books;
 import org.example.library_management_system.Models.Categories;
 import org.example.library_management_system.Repository.BookRepository;
 import org.example.library_management_system.Repository.CategoriesRepository;
-import org.example.library_management_system.Security.ValidateAdmin;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -46,7 +46,9 @@ public class BookServices {
         book.setPrice(bookRequestDTO.getPrice());
         book.setBookLength(bookRequestDTO.getLength());
         book.setCategory(categories);
-        book.setBookType(BookEnums.BookType.valueOf(bookRequestDTO.getType().toUpperCase().trim()));
+        book.setBookType(parseBookType(bookRequestDTO.getType()));
+        book.setTotalCopies(bookRequestDTO.getTotalCopies());
+        book.setAvailableCopies(bookRequestDTO.getTotalCopies());
 
         Books saveBook = bookRepository.save(book);
         return mapToResponseDTO(saveBook);
@@ -57,14 +59,31 @@ public class BookServices {
     public BookResponseDTO updateBook(BookRequestDTO bookRequestDTO, UUID bookId) {
 
         Books book = findActiveBookById(bookId);
+        boolean existBook = bookRepository.existsByBookTitleAndAuthorNameAndIdNotAndIsDeletedFalse(
+                bookRequestDTO.getTitle(),
+                bookRequestDTO.getAuthor(),
+                bookId
+        );
+        if (existBook) {
+            throw new ResourceConflictException("This book by the same author already exists");
+        }
+
         Categories categories = categoriesRepository.findByNameIgnoreCaseAndIsDeletedFalse(bookRequestDTO.getCategory().trim()).orElseThrow(() -> new ResourceNotFoundException("Category" + bookRequestDTO.getCategory() + "no found"));
+
+        int currentlyIssued = book.getTotalCopies() - book.getAvailableCopies();
+        int newTotal = bookRequestDTO.getTotalCopies();
+        if (newTotal < currentlyIssued) {
+            throw new IllegalArgumentException("Total copies cannot be less than currently issued copies (" + currentlyIssued + ")");
+        }
+        book.setTotalCopies(newTotal);
+        book.setAvailableCopies(newTotal - currentlyIssued);
 
         book.setBookTitle(bookRequestDTO.getTitle());
         book.setAuthorName(bookRequestDTO.getAuthor());
         book.setPrice(bookRequestDTO.getPrice());
         book.setBookLength(bookRequestDTO.getLength());
         book.setCategory(categories);
-        book.setBookType(BookEnums.BookType.valueOf(bookRequestDTO.getType().toUpperCase().trim()));
+        book.setBookType(parseBookType(bookRequestDTO.getType()));
 
         Books updateBook = bookRepository.save(book);
         return mapToResponseDTO(updateBook);
@@ -96,6 +115,17 @@ public class BookServices {
                 .orElseThrow(() -> new ResourceNotFoundException("Book not found with id: " + bookId));
     }
 
+    private BookEnums.BookType parseBookType(String type) {
+        if (type == null || type.isBlank()) {
+            throw new IllegalArgumentException("Book type cannot be blank");
+        }
+        try {
+            return BookEnums.BookType.valueOf(type.toUpperCase().trim());
+        } catch (IllegalArgumentException e) {
+            throw new IllegalArgumentException("Invalid book type: " + type + ". Allowed values: " + java.util.Arrays.toString(BookEnums.BookType.values()));
+        }
+    }
+
     private BookResponseDTO mapToResponseDTO(Books book) {
         return BookResponseDTO.builder()
                 .id(book.getId())
@@ -105,6 +135,8 @@ public class BookServices {
                 .length(book.getBookLength())
                 .bookUrl(book.getBookUrl())
                 .createdAt(book.getCreatedAt())
+                .totalCopies(book.getTotalCopies())
+                .availableCopies(book.getAvailableCopies())
                 .category(book.getCategory() != null ? book.getCategory().getName() : null)
                 .type(book.getBookType() != null ? book.getBookType().name() : null)
                 .build();

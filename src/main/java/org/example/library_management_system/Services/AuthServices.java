@@ -6,11 +6,11 @@ import org.example.library_management_system.Dtos.AuthDtos.LoginResponseDTO;
 import org.example.library_management_system.Dtos.AuthDtos.RegisterRequestDTO;
 import org.example.library_management_system.Dtos.AuthDtos.RegisterResponseDTO;
 import org.example.library_management_system.Enums.UserEnum;
+import org.example.library_management_system.Exceptions.ResourceConflictException;
 import org.example.library_management_system.Exceptions.ResourceNotFoundException;
 import org.example.library_management_system.Models.User;
 import org.example.library_management_system.Repository.UserRepository;
 import org.example.library_management_system.Security.JwtServices;
-import org.springframework.http.HttpStatus;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
@@ -18,7 +18,6 @@ import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
-import org.springframework.web.server.ResponseStatusException;
 
 import java.util.Optional;
 
@@ -35,7 +34,7 @@ public class AuthServices {
     // ++++++++++++++++++++++++ User Registration Services ++++++++++++++++++++++++++++++++++++ \\
     public RegisterResponseDTO registerService(RegisterRequestDTO signupRequestDTO) {
         if (userRepository.existsByEmail(signupRequestDTO.getEmail())) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Email already registered");
+            throw new ResourceConflictException("Email already registered");
         }
 
         User user = new User();
@@ -73,7 +72,7 @@ public class AuthServices {
 
         return new LoginResponseDTO(
                 user.getId(),
-                user.getUsername(),
+                user.getEmail(),
                 token
         );
     }

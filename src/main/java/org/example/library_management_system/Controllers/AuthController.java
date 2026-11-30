@@ -26,7 +26,7 @@ public class AuthController {
         return ResponseEntity.status(HttpStatus.CREATED).body(authServices.registerService(registerRequestDTO));
     }
 
-    @PostMapping("loginUser")
+    @PostMapping("/loginUser")
     public ResponseEntity<LoginResponseDTO> userLoginController(@Valid @RequestBody LoginRequestDTO loginRequestDTO){
         return ResponseEntity.status(HttpStatus.OK).body(authServices.loginService(loginRequestDTO));
     }

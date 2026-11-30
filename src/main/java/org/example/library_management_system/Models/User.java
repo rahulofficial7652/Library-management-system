@@ -3,7 +3,6 @@ package org.example.library_management_system.Models;
 import jakarta.persistence.*;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotNull;
 import lombok.Getter;
 import lombok.Setter;
 import org.example.library_management_system.Enums.UserEnum;
@@ -11,8 +10,7 @@ import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
 
 import java.time.LocalDateTime;
-import java.util.Set;
-import java.util.UUID;
+import java.util.*;
 
 @Entity
 @Table(name = "Users")
@@ -36,8 +34,9 @@ public class User {
     private int age;
     private String contact;
 
-    @ManyToMany(mappedBy = "users", fetch = FetchType.LAZY)
-    private Set<Books> borrowedBooks;
+    // Purana @ManyToMany wala Set<Books> borrowedBooks hata kar yeh lagao:
+    @OneToMany(mappedBy = "user", fetch = FetchType.LAZY)
+    private List<BookBorrowRecord> borrowRecords = new ArrayList<>();
 
     @Enumerated(EnumType.STRING)
     private UserEnum.Role role;

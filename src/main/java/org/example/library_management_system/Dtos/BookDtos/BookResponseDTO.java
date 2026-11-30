@@ -22,5 +22,7 @@ public class BookResponseDTO {
     private String category;
     private String type;
     private String bookUrl;
+    private Integer totalCopies;
+    private Integer availableCopies;
     private LocalDateTime createdAt;
 }

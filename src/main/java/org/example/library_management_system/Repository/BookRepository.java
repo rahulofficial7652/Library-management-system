@@ -14,4 +14,5 @@ public interface BookRepository extends JpaRepository <Books, UUID> {
    List<Books> findByIsDeletedFalse();
 
     Optional<Books> findByIdAndIsDeletedFalse(UUID uuid);
+    boolean existsByBookTitleAndAuthorNameAndIdNotAndIsDeletedFalse(String title, String author, UUID id);
 }

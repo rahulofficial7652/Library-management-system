@@ -9,11 +9,10 @@ import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
 
 import java.time.LocalDateTime;
-import java.util.Set;
-import java.util.UUID;
+import java.util.*;
 
 @Entity
-@Table(name = "Books")
+@Table(name = "books")
 @Getter
 @Setter
 public class Books {
@@ -27,38 +26,43 @@ public class Books {
 
     @NotBlank(message = "Author Name is required")
     private String authorName;
+
     private int bookLength;
     private int price;
     private String bookUrl;
 
+    @Column(nullable = false)
+    private Integer totalCopies;
+
+    @Column(nullable = false)
+    private Integer availableCopies;
+
+    @Version
+    private Long version;
+
     @Enumerated(EnumType.STRING)
     private BookEnums.BookType bookType;
 
-    @ManyToMany(fetch = FetchType.LAZY)
-    @JoinTable(
-            name = "User_Books",
-            joinColumns = @JoinColumn(name = "book_id"),
-            inverseJoinColumns = @JoinColumn(name = "user_id")
-    )
-    private Set<User> users;
+    @OneToMany(mappedBy = "book", fetch = FetchType.LAZY)
+    private List<BookBorrowRecord> borrowRecords = new ArrayList<>();
 
     @JoinColumn(name = "category_id")
     @ManyToOne(fetch = FetchType.LAZY)
-    Categories category;
+    private Categories category;
 
     @Column(name = "is_deleted")
-    private boolean isDeleted = false; //default delete will false.
+    private boolean isDeleted = false;
 
     @Column(name = "deleted_at")
     private LocalDateTime deletedAt;
 
     private LocalDateTime bookPublishDate;
+
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
+
     @UpdateTimestamp
     @Column(name = "updated_at", nullable = false)
     private LocalDateTime updatedAt;
-
-
 }
