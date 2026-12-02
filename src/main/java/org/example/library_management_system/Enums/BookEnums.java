@@ -42,11 +42,11 @@ public class BookEnums {
 
     public enum BookType {
         HARDCOVER,       // Premium physical book with a rigid protective cover
-        PAPERBACK,       // Standard physical book with a flexible paper cover
+//        PAPERBACK,       // Standard physical book with a flexible paper cover
         EBOOK,           // Digital version (PDF, EPUB, Kindle format)
-        AUDIOBOOK,       // Audio recording of the book being read aloud
-        MAGAZINE,        // Periodical publication / journal format
-        COMIC_BOOK,      // Sequential art/panel format
-        JOURNAL_NOTEBOOK // Blank or ruled book meant for writing
+//        AUDIOBOOK,       // Audio recording of the book being read aloud
+//        MAGAZINE,        // Periodical publication / journal format
+//        COMIC_BOOK,      // Sequential art/panel format
+//        JOURNAL_NOTEBOOK // Blank or ruled book meant for writing
     }
 }

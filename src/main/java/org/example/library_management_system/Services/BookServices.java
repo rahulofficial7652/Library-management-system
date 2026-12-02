@@ -1,16 +1,22 @@
 package org.example.library_management_system.Services;
 
-import jakarta.validation.constraints.NotBlank;
 import lombok.RequiredArgsConstructor;
 import org.example.library_management_system.Dtos.BookDtos.BookRequestDTO;
 import org.example.library_management_system.Dtos.BookDtos.BookResponseDTO;
+import org.example.library_management_system.Dtos.BookDtos.BookUploadDtos.BookPresignedUrlResponseDTO;
+import org.example.library_management_system.Dtos.BookDtos.BookUploadDtos.BookUploadRequestDTO;
 import org.example.library_management_system.Enums.BookEnums;
 import org.example.library_management_system.Exceptions.ResourceConflictException;
 import org.example.library_management_system.Exceptions.ResourceNotFoundException;
+import org.example.library_management_system.Exceptions.UnauthorizedException;
+import org.example.library_management_system.Models.BookBorrowRecord;
 import org.example.library_management_system.Models.Books;
 import org.example.library_management_system.Models.Categories;
+import org.example.library_management_system.Models.User;
+import org.example.library_management_system.Repository.BookBorrowRecordRepository;
 import org.example.library_management_system.Repository.BookRepository;
 import org.example.library_management_system.Repository.CategoriesRepository;
+import org.example.library_management_system.Repository.UserRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -23,8 +29,11 @@ import java.util.UUID;
 @Transactional(readOnly = true)
 public class BookServices {
 
+    private final S3Service s3Service;
+    private final UserRepository userRepository;
     private final BookRepository bookRepository;
     private final CategoriesRepository categoriesRepository;
+    private final BookBorrowRecordRepository borrowRecordRepository;
 
     // +++++++++++++++++++++++++++ Book Add Service ++++++++++++++++++++++++++++++++++++++++++++++++++ \\
     @Transactional
@@ -38,7 +47,14 @@ public class BookServices {
             throw new ResourceConflictException("This book by the same author already exists");
         }
 
-        Categories categories = categoriesRepository.findByNameIgnoreCaseAndIsDeletedFalse(bookRequestDTO.getCategory().trim()).orElseThrow(() -> new ResourceNotFoundException("Category" + bookRequestDTO.getCategory() + "no found"));
+        Categories categories = categoriesRepository.findByNameIgnoreCaseAndIsDeletedFalse(bookRequestDTO.getCategory()
+                        .trim())
+                .orElseThrow(() -> new ResourceNotFoundException("Category" + bookRequestDTO.getCategory() + "no found"));
+
+        BookEnums.BookType parsedType = parseBookType(bookRequestDTO.getType());
+        if (parsedType != BookEnums.BookType.EBOOK && bookRequestDTO.getTotalCopies() < 1) {
+            throw new IllegalArgumentException("Physical books must have at least 1 copy");
+        }
 
         Books book = new Books();
         book.setBookTitle(bookRequestDTO.getTitle());
@@ -46,7 +62,7 @@ public class BookServices {
         book.setPrice(bookRequestDTO.getPrice());
         book.setBookLength(bookRequestDTO.getLength());
         book.setCategory(categories);
-        book.setBookType(parseBookType(bookRequestDTO.getType()));
+        book.setBookType(parsedType);
         book.setTotalCopies(bookRequestDTO.getTotalCopies());
         book.setAvailableCopies(bookRequestDTO.getTotalCopies());
 
@@ -68,7 +84,14 @@ public class BookServices {
             throw new ResourceConflictException("This book by the same author already exists");
         }
 
-        Categories categories = categoriesRepository.findByNameIgnoreCaseAndIsDeletedFalse(bookRequestDTO.getCategory().trim()).orElseThrow(() -> new ResourceNotFoundException("Category" + bookRequestDTO.getCategory() + "no found"));
+        Categories categories = categoriesRepository.findByNameIgnoreCaseAndIsDeletedFalse(bookRequestDTO.getCategory()
+                        .trim())
+                .orElseThrow(() -> new ResourceNotFoundException("Category" + bookRequestDTO.getCategory() + "no found"));
+
+        BookEnums.BookType parsedType = parseBookType(bookRequestDTO.getType());
+        if (parsedType != BookEnums.BookType.EBOOK && bookRequestDTO.getTotalCopies() < 1) {
+            throw new IllegalArgumentException("Physical books must have at least 1 copy");
+        }
 
         int currentlyIssued = book.getTotalCopies() - book.getAvailableCopies();
         int newTotal = bookRequestDTO.getTotalCopies();
@@ -83,7 +106,7 @@ public class BookServices {
         book.setPrice(bookRequestDTO.getPrice());
         book.setBookLength(bookRequestDTO.getLength());
         book.setCategory(categories);
-        book.setBookType(parseBookType(bookRequestDTO.getType()));
+        book.setBookType(parsedType);
 
         Books updateBook = bookRepository.save(book);
         return mapToResponseDTO(updateBook);
@@ -110,6 +133,74 @@ public class BookServices {
                 .toList();
     }
 
+    //+++++++++++++++++++++++++++++++++++++ E-Book upload method +++++++++++++++++++++++++++++++++++++++++++++++++\\
+
+    public BookPresignedUrlResponseDTO generateBookUploadUrl(UUID bookId, BookUploadRequestDTO bookUploadRequestDTO) {
+        Books book = findActiveBookById(bookId);
+
+        if(book.getBookType() != BookEnums.BookType.EBOOK){
+            throw new IllegalArgumentException("PDF upload is only allowed for EBOOK type books");
+        }
+        if (!"application/pdf".equalsIgnoreCase(bookUploadRequestDTO.getContentType()
+                .trim())) {
+            throw new IllegalArgumentException("Only pdf files are allowed");
+        }
+        String cleanFileName = bookUploadRequestDTO.getFileName()
+                .trim()
+                .replaceAll("[^a-zA-Z0-9._-]", "_");
+
+        String s3Key = "books/" + book.getId() + "/" + UUID.randomUUID() + "-" + cleanFileName;
+        String uploadUrl = s3Service.generatePresignedUploadUrl(s3Key, "application/pdf");
+        return BookPresignedUrlResponseDTO.builder()
+                .bookUrl(uploadUrl)
+                .s3Key(s3Key)
+                .expiresInMinute(10)
+                .build();
+    }
+
+    @Transactional
+    public BookResponseDTO confirmUpload(UUID bookId, String s3Key) {
+        Books book = findActiveBookById(bookId);
+        if(book.getBookType() != BookEnums.BookType.EBOOK){
+            throw new IllegalArgumentException("Only pdf files are allowed");
+        }
+        if (s3Key == null || !s3Key.startsWith("books/" + bookId + "/")) {
+            throw new IllegalArgumentException("Url is not valid");
+        }
+        book.setBookUrl(s3Key);
+        return mapToResponseDTO(bookRepository.save(book));
+    }
+
+    public BookPresignedUrlResponseDTO getBookReadUrl(UUID bookId, String userEmail) {
+        Books book = findActiveBookById(bookId);
+
+        if (book.getBookType() != BookEnums.BookType.EBOOK || book.getBookUrl() == null || book.getBookUrl().isBlank()) {
+            throw new ResourceNotFoundException("PDF is not available for this book");
+        }
+
+        User user = userRepository.findByEmail(userEmail)
+                .orElseThrow(() -> new ResourceNotFoundException("User not found"));
+
+        boolean hasBorrowed = borrowRecordRepository.existsByUserIdAndBookIdAndStatus(
+                user.getId(),
+                bookId,
+                BookBorrowRecord.BorrowStatus.ISSUED
+        );
+
+        if (!hasBorrowed) {
+            throw new UnauthorizedException("You must borrow this book first to read it");
+        }
+
+        String downloadUrl = s3Service.generatePresignedDownloadUrl(book.getBookUrl());
+
+        return BookPresignedUrlResponseDTO.builder()
+                .bookUrl(downloadUrl)
+                .s3Key(book.getBookUrl())
+                .expiresInMinute(15)
+                .build();
+    }
+
+    ///////////////////////////////////////////////////  Helper Method /////////////////////////////////////////////////////////////////////////////////////////////
     private Books findActiveBookById(UUID bookId) {
         return bookRepository.findByIdAndIsDeletedFalse(bookId)
                 .orElseThrow(() -> new ResourceNotFoundException("Book not found with id: " + bookId));
@@ -120,7 +211,8 @@ public class BookServices {
             throw new IllegalArgumentException("Book type cannot be blank");
         }
         try {
-            return BookEnums.BookType.valueOf(type.toUpperCase().trim());
+            return BookEnums.BookType.valueOf(type.toUpperCase()
+                    .trim());
         } catch (IllegalArgumentException e) {
             throw new IllegalArgumentException("Invalid book type: " + type + ". Allowed values: " + java.util.Arrays.toString(BookEnums.BookType.values()));
         }
@@ -133,11 +225,11 @@ public class BookServices {
                 .author(book.getAuthorName())
                 .price(book.getPrice())
                 .length(book.getBookLength())
-                .bookUrl(book.getBookUrl())
                 .createdAt(book.getCreatedAt())
                 .totalCopies(book.getTotalCopies())
                 .availableCopies(book.getAvailableCopies())
                 .category(book.getCategory() != null ? book.getCategory().getName() : null)
+                .hasPdf(book.getBookUrl() != null && !book.getBookUrl().isBlank())
                 .type(book.getBookType() != null ? book.getBookType().name() : null)
                 .build();
     }

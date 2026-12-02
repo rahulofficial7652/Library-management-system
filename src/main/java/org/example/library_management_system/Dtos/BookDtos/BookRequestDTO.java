@@ -28,6 +28,6 @@ public class BookRequestDTO {
     @NotBlank(message = "Type is required")
     private String type;
     @NotNull(message = "Total copies is required")
-    @Min(value = 1, message = "At least 1 copy is required")
+    @Min(value = 0, message = "At least 1 copy is required")
     private Integer totalCopies;
 }

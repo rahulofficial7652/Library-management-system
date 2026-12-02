@@ -34,7 +34,6 @@ public class User {
     private int age;
     private String contact;
 
-    // Purana @ManyToMany wala Set<Books> borrowedBooks hata kar yeh lagao:
     @OneToMany(mappedBy = "user", fetch = FetchType.LAZY)
     private List<BookBorrowRecord> borrowRecords = new ArrayList<>();
 

@@ -1,15 +1,488 @@
-=== src/main/java/org/example/library_management_system/Exceptions/ResourceConflictException.java ===
-package org.example.library_management_system.Exceptions;
+==> src/test/java/org/example/library_management_system/LibraryManagementSystemApplicationTests.java <==
+package org.example.library_management_system;
 
-public class ResourceConflictException extends RuntimeException {
-    public ResourceConflictException(String message) {
-        super(message);
+import org.junit.jupiter.api.Test;
+import org.springframework.boot.test.context.SpringBootTest;
+
+@SpringBootTest
+class LibraryManagementSystemApplicationTests {
+
+    @Test
+    void contextLoads() {
+    }
+
+}
+
+==> src/main/java/org/example/library_management_system/Enums/BookEnums.java <==
+package org.example.library_management_system.Enums;
+
+public class BookEnums {
+
+    public enum BookCategory {
+        // --- FICTION ---
+        FICTION,
+        ACTION_ADVENTURE,
+        CLASSICS,
+        DRAMA,
+        FANTASY,
+        HISTORICAL_FICTION,
+        HORROR,
+        MYSTERY_THRILLER,
+        ROMANCE,
+        SCIENCE_FICTION,
+
+        // --- NON-FICTION ---
+        NON_FICTION,
+        ARTS_PHOTOGRAPHY,
+        BIOGRAPHY_AUTOBIOGRAPHY,
+        BUSINESS_FINANCE,
+        COMPUTER_SCIENCE_TECH,
+        HISTORY,
+        PHILOSOPHY,
+        POLITICS_CIVICS,
+        POETRY,
+        SELF_HELP_MOTIVATION,
+        SCIENCE_NATURE,
+
+        // --- ACADEMIC & PROFESSIONAL ---
+        ACADEMIC_EDUCATION,
+        LAW_LEGAL_STUDIES,
+        MEDICAL_HEALTH,
+        REFERENCE,
+
+        // --- OTHERS ---
+        CHILDREN_BOOKS,
+        COMICS_GRAPHIC_NOVELS,
+        OTHER
+    }
+
+    public enum BookType {
+        HARDCOVER,       // Premium physical book with a rigid protective cover
+//        PAPERBACK,       // Standard physical book with a flexible paper cover
+        EBOOK,           // Digital version (PDF, EPUB, Kindle format)
+//        AUDIOBOOK,       // Audio recording of the book being read aloud
+//        MAGAZINE,        // Periodical publication / journal format
+//        COMIC_BOOK,      // Sequential art/panel format
+//        JOURNAL_NOTEBOOK // Blank or ruled book meant for writing
     }
 }
--e 
+==> src/main/java/org/example/library_management_system/Enums/UserEnum.java <==
+package org.example.library_management_system.Enums;
+
+public class UserEnum{
+    public enum Role{
+        ADMIN, USER
+    }
+
+}
+
+==> src/main/java/org/example/library_management_system/Controllers/AuthController.java <==
+package org.example.library_management_system.Controllers;
 
 
-=== src/main/java/org/example/library_management_system/Exceptions/GlobalExceptionHandler.java ===
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+import org.example.library_management_system.Dtos.AuthDtos.LoginRequestDTO;
+import org.example.library_management_system.Dtos.AuthDtos.LoginResponseDTO;
+import org.example.library_management_system.Dtos.AuthDtos.RegisterRequestDTO;
+import org.example.library_management_system.Dtos.AuthDtos.RegisterResponseDTO;
+import org.example.library_management_system.Services.AuthServices;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+@RestController
+@RequestMapping("/api/v1/auth")
+@RequiredArgsConstructor
+public class AuthController {
+    private final AuthServices authServices;
+
+    @PostMapping("/registerUser")
+    public ResponseEntity<RegisterResponseDTO> userRegistrationController(@Valid @RequestBody RegisterRequestDTO registerRequestDTO){
+        return ResponseEntity.status(HttpStatus.CREATED).body(authServices.registerService(registerRequestDTO));
+    }
+
+    @PostMapping("/loginUser")
+    public ResponseEntity<LoginResponseDTO> userLoginController(@Valid @RequestBody LoginRequestDTO loginRequestDTO){
+        return ResponseEntity.status(HttpStatus.OK).body(authServices.loginService(loginRequestDTO));
+    }
+}
+
+==> src/main/java/org/example/library_management_system/Controllers/BorrowController.java <==
+package org.example.library_management_system.Controllers;
+
+
+import lombok.RequiredArgsConstructor;
+import org.example.library_management_system.Dtos.BorrowResponseDTO;
+import org.example.library_management_system.Services.BorrowService;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
+import java.util.UUID;
+
+@RestController
+@RequiredArgsConstructor
+@RequestMapping("/api/v1")
+public class BorrowController {
+
+    private final BorrowService borrowService;
+
+    @PostMapping("/borrowBook/{bookId}")
+    public ResponseEntity<BorrowResponseDTO> borrowBookController(@PathVariable UUID bookId, Authentication authentication) {
+        BorrowResponseDTO responseDTO = borrowService.borrowBook(bookId, authentication.getName());
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(responseDTO);
+    }
+
+    @PostMapping("/returnBook/{borrowId}")
+    public ResponseEntity<BorrowResponseDTO> returnBookController(@PathVariable UUID borrowId, Authentication authentication) {
+        BorrowResponseDTO responseDTO = borrowService.returnBook(authentication.getName(), borrowId);
+        return ResponseEntity.status(HttpStatus.OK)
+                .body(responseDTO);
+    }
+
+    @GetMapping("/myBooks")
+    public ResponseEntity<List<BorrowResponseDTO>> getMyAllBook(Authentication authentication) {
+        List<BorrowResponseDTO> responseDTOS = borrowService.myAllBorrowBook(authentication.getName());
+        return ResponseEntity.status(HttpStatus.OK)
+                .body(responseDTOS);
+    }
+}
+
+==> src/main/java/org/example/library_management_system/Controllers/CategoriesController.java <==
+package org.example.library_management_system.Controllers;
+
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+import org.example.library_management_system.Dtos.BookDtos.CategoriesRequestDTO;
+import org.example.library_management_system.Dtos.BookDtos.CategoriesResponseDTO;
+import org.example.library_management_system.Services.CategoriesServices;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
+import java.util.UUID;
+
+@RestController
+@RequiredArgsConstructor
+@RequestMapping("/api/v1")
+public class CategoriesController {
+    private final CategoriesServices categoriesServices;
+
+    @PreAuthorize("hasRole('ADMIN')")
+    @PostMapping("/addCategory")
+    public ResponseEntity<CategoriesResponseDTO> addCategoriesController(@Valid @RequestBody CategoriesRequestDTO categoriesRequestDTO) {
+        CategoriesResponseDTO responseDTO = categoriesServices.addCategory(categoriesRequestDTO);
+        return ResponseEntity.status(HttpStatus.CREATED).body(responseDTO);
+    }
+
+    @PreAuthorize("hasRole('ADMIN')")
+    @PatchMapping("/updateCategories/{categoriesId}")
+    public ResponseEntity<CategoriesResponseDTO> updateCategoriesController(@Valid @RequestBody CategoriesRequestDTO categoriesRequestDTO, @PathVariable UUID categoriesId) {
+        CategoriesResponseDTO responseDTO = categoriesServices.updateCategory(categoriesRequestDTO, categoriesId);
+        return ResponseEntity.status(HttpStatus.OK).body(responseDTO);
+    }
+
+    @PreAuthorize("hasRole('ADMIN')")
+    @DeleteMapping("/deleteCategories/{categoriesId}")
+    public ResponseEntity<String> deleteCategoriesDto(@Valid @PathVariable UUID categoriesId) {
+        String response = categoriesServices.deleteCategories(categoriesId);
+        return ResponseEntity.ok(response);
+    }
+
+    @GetMapping("/getAllCategories")
+    public ResponseEntity<List<CategoriesResponseDTO>> getAllCategories() {
+        List<CategoriesResponseDTO> responseDTOS = categoriesServices.allCategory();
+        return ResponseEntity.status(HttpStatus.OK).body(responseDTOS);
+    }
+}
+
+==> src/main/java/org/example/library_management_system/Controllers/BooksController.java <==
+package org.example.library_management_system.Controllers;
+
+
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+import org.example.library_management_system.Dtos.BookDtos.BookRequestDTO;
+import org.example.library_management_system.Dtos.BookDtos.BookResponseDTO;
+import org.example.library_management_system.Dtos.BookDtos.BookUploadDtos.BookPresignedUrlResponseDTO;
+import org.example.library_management_system.Dtos.BookDtos.BookUploadDtos.BookUploadRequestDTO;
+import org.example.library_management_system.Services.BookServices;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
+import java.util.UUID;
+
+@RestController
+@RequestMapping("/api/v1")
+@RequiredArgsConstructor
+public class BooksController {
+
+    private final BookServices bookServices;
+
+    @PreAuthorize("hasRole('ADMIN')")
+    @PostMapping("/addBook")
+    public ResponseEntity<BookResponseDTO> createBookController(@Valid @RequestBody BookRequestDTO bookRequestDTO){
+        BookResponseDTO responseDTO = bookServices.addBook(bookRequestDTO);
+        return ResponseEntity.status(HttpStatus.CREATED).body(responseDTO);
+    }
+
+    @GetMapping("/getAllBooks")
+    public ResponseEntity<List<BookResponseDTO>> getAllBookController(){
+        List<BookResponseDTO> responseDTOS = bookServices.getAllBooks();
+        return ResponseEntity.ok(responseDTOS);
+    }
+
+    @PreAuthorize("hasRole('ADMIN')")
+    @PatchMapping("/updateBook/{bookId}")
+    public ResponseEntity<BookResponseDTO> updateBookController(@Valid @RequestBody BookRequestDTO bookRequestDTO, @PathVariable UUID bookId){
+        BookResponseDTO responseDTO = bookServices.updateBook(bookRequestDTO, bookId);
+
+        return ResponseEntity.status(HttpStatus.OK).body(responseDTO);
+    }
+
+    @PreAuthorize("hasRole('ADMIN')")
+    @DeleteMapping("/deleteBook/{bookId}")
+    public ResponseEntity<String> deleteBookController(@Valid @PathVariable UUID bookId){
+        String deleteResponse = bookServices.deleteBook(bookId);
+        return ResponseEntity.ok(deleteResponse);
+    }
+    //+++++++++++++++++++++++ upload controller +++++++++++++++++++++++++++++++++++++++++++++
+
+    @PreAuthorize("hasRole('ADMIN')")
+    @PostMapping("/books/{bookId}/upload-url")
+    public ResponseEntity<BookPresignedUrlResponseDTO> getUploadUrlController(@PathVariable UUID bookId, @Valid @RequestBody BookUploadRequestDTO requestDTO){
+        BookPresignedUrlResponseDTO responseDTO = bookServices.generateBookUploadUrl(bookId, requestDTO);
+        return ResponseEntity.ok(responseDTO);
+    }
+
+    public ResponseEntity<BookResponseDTO> confirmUploadController(@PathVariable UUID bookId, @RequestParam String s3Key){
+        BookResponseDTO responseDTO = bookServices.confirmUpload(bookId, s3Key);
+        return ResponseEntity.ok(responseDTO);
+    }
+
+    public ResponseEntity<String> bookUrlController(@PathVariable UUID bookId){
+        return ResponseEntity.ok(bookServices.bookUrl(bookId));
+    }
+
+
+}
+
+==> src/main/java/org/example/library_management_system/Models/BookBorrowRecord.java <==
+package org.example.library_management_system.Models;
+
+import jakarta.persistence.*;
+import lombok.*;
+import org.hibernate.annotations.CreationTimestamp;
+
+import java.time.LocalDateTime;
+import java.util.UUID;
+
+@Entity
+@Table(name = "book_borrow_records")
+@Getter
+@Setter
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
+public class BookBorrowRecord {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.UUID)
+    private UUID id;
+
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "user_id", nullable = false)
+    private User user;
+
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "book_id", nullable = false)
+    private Books book;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    private BorrowStatus status;
+
+    @CreationTimestamp
+    @Column(name = "issued_at", nullable = false, updatable = false)
+    private LocalDateTime issuedAt;
+
+    @Column(name = "due_date", nullable = false)
+    private LocalDateTime dueDate;
+
+    @Column(name = "returned_at")
+    private LocalDateTime returnedAt;
+
+    public enum BorrowStatus {
+        ISSUED,
+        RETURNED
+    }
+}
+==> src/main/java/org/example/library_management_system/Models/Books.java <==
+package org.example.library_management_system.Models;
+
+import jakarta.persistence.*;
+import jakarta.validation.constraints.NotBlank;
+import lombok.Getter;
+import lombok.Setter;
+import org.example.library_management_system.Enums.BookEnums;
+import org.hibernate.annotations.CreationTimestamp;
+import org.hibernate.annotations.UpdateTimestamp;
+
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+
+@Entity
+@Table(name = "books")
+@Getter
+@Setter
+public class Books {
+    @Id
+    @GeneratedValue(strategy = GenerationType.UUID)
+    private UUID id;
+
+    @Column(nullable = false)
+    @NotBlank(message = "Book Name is required")
+    private String bookTitle;
+
+    @NotBlank(message = "Author Name is required")
+    private String authorName;
+
+    private int bookLength;
+    private int price;
+    private String bookUrl;
+
+    @Column(nullable = false)
+    private Integer totalCopies;
+
+    @Column(nullable = false)
+    private Integer availableCopies;
+
+    @Enumerated(EnumType.STRING)
+    private BookEnums.BookType bookType;
+
+    @OneToMany(mappedBy = "book", fetch = FetchType.LAZY)
+    private List<BookBorrowRecord> borrowRecords = new ArrayList<>();
+
+    @JoinColumn(name = "category_id")
+    @ManyToOne(fetch = FetchType.LAZY)
+    private Categories category;
+
+    @Column(name = "is_deleted")
+    private boolean isDeleted = false;
+
+    @Column(name = "deleted_at")
+    private LocalDateTime deletedAt;
+
+    private LocalDateTime bookPublishDate;
+
+    @CreationTimestamp
+    @Column(name = "created_at", nullable = false, updatable = false)
+    private LocalDateTime createdAt;
+
+    @UpdateTimestamp
+    @Column(name = "updated_at", nullable = false)
+    private LocalDateTime updatedAt;
+}
+==> src/main/java/org/example/library_management_system/Models/User.java <==
+package org.example.library_management_system.Models;
+
+import jakarta.persistence.*;
+import jakarta.validation.constraints.Email;
+import jakarta.validation.constraints.NotBlank;
+import lombok.Getter;
+import lombok.Setter;
+import org.example.library_management_system.Enums.UserEnum;
+import org.hibernate.annotations.CreationTimestamp;
+import org.hibernate.annotations.UpdateTimestamp;
+
+import java.time.LocalDateTime;
+import java.util.*;
+
+@Entity
+@Table(name = "Users")
+@Getter
+@Setter
+public class User {
+    @Id
+    @GeneratedValue(strategy = GenerationType.UUID)
+    private UUID id;
+    @NotBlank(message = "Username ise required")
+    @Column(unique = true)
+    private String username;
+
+    @NotBlank(message = "Email field cannot be left blank")
+    @Email(message = "Please enter a valid email address format")
+    @Column(unique = true, nullable = false)
+    private String email;
+
+    private String password;
+    private String address;
+    private int age;
+    private String contact;
+
+    @OneToMany(mappedBy = "user", fetch = FetchType.LAZY)
+    private List<BookBorrowRecord> borrowRecords = new ArrayList<>();
+
+    @Enumerated(EnumType.STRING)
+    private UserEnum.Role role;
+    @CreationTimestamp
+    @Column(name = "created_at", nullable = false, updatable = false)
+    private LocalDateTime createdAt;
+    @UpdateTimestamp
+    @Column(name = "updated_at", nullable = false)
+    private LocalDateTime updatedAt;
+
+}
+
+==> src/main/java/org/example/library_management_system/Models/Categories.java <==
+package org.example.library_management_system.Models;
+
+import jakarta.persistence.*;
+import lombok.Getter;
+import lombok.Setter;
+import org.hibernate.annotations.CreationTimestamp;
+import org.hibernate.annotations.UpdateTimestamp;
+
+import java.time.LocalDateTime;
+import java.util.UUID;
+
+
+@Entity
+@Getter
+@Setter
+@Table(name = "Book_Categories")
+public class Categories {
+    @Id
+    @GeneratedValue(strategy = GenerationType.UUID)
+    private UUID id;
+    private String name;
+    private String description;
+    private boolean isDeleted = false;
+    private LocalDateTime deletedTime;
+    @CreationTimestamp
+    @Column(name = "created_at", nullable = false, updatable = false)
+    private LocalDateTime createdAt;
+    @UpdateTimestamp
+    @Column(name = "updated_at", nullable = false)
+    private LocalDateTime updatedAt;
+
+}
+
+==> src/main/java/org/example/library_management_system/Exceptions/GlobalExceptionHandler.java <==
 package org.example.library_management_system.Exceptions;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -109,21 +582,17 @@ public class GlobalExceptionHandler {
         return buildResponse(HttpStatus.UNAUTHORIZED, "Invalid or expired JWT token", request);
     }
 }
--e 
 
-
-=== src/main/java/org/example/library_management_system/Exceptions/ResourceNotFoundException.java ===
+==> src/main/java/org/example/library_management_system/Exceptions/ResourceConflictException.java <==
 package org.example.library_management_system.Exceptions;
 
-public class ResourceNotFoundException extends RuntimeException{
-    public ResourceNotFoundException(String message){
+public class ResourceConflictException extends RuntimeException {
+    public ResourceConflictException(String message) {
         super(message);
     }
 }
--e 
 
-
-=== src/main/java/org/example/library_management_system/Exceptions/UnauthorizedException.java ===
+==> src/main/java/org/example/library_management_system/Exceptions/UnauthorizedException.java <==
 package org.example.library_management_system.Exceptions;
 
 public class UnauthorizedException extends RuntimeException{
@@ -131,10 +600,96 @@ public class UnauthorizedException extends RuntimeException{
         super(message);
     }
 }
--e 
 
+==> src/main/java/org/example/library_management_system/Exceptions/ResourceNotFoundException.java <==
+package org.example.library_management_system.Exceptions;
 
-=== src/main/java/org/example/library_management_system/Repository/BookBorrowRecordRepository.java ===
+public class ResourceNotFoundException extends RuntimeException{
+    public ResourceNotFoundException(String message){
+        super(message);
+    }
+}
+
+==> src/main/java/org/example/library_management_system/Config/S3Config.java <==
+package org.example.library_management_system.Config;
+
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
+import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
+import software.amazon.awssdk.regions.Region;
+import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.presigner.S3Presigner;
+
+@Configuration
+public class S3Config {
+    @Value("${aws.s3.access-key}")
+    private String accessKey;
+
+    @Value("${aws.s3.secret-key}")
+    private String secretKey;
+
+    @Value("${aws.s3.region}")
+    private String region;
+
+    @Bean
+    public S3Client s3Client() {
+        Region awsRegion = Region.of(region);
+        AwsBasicCredentials awsBasicCredentials = AwsBasicCredentials.create(accessKey, secretKey);
+        return S3Client.builder()
+                .region(awsRegion)
+                .credentialsProvider(StaticCredentialsProvider.create(awsBasicCredentials))
+                .build();
+    }
+
+    @Bean
+    public S3Presigner s3Presigner(){
+        Region awsRegion  = Region.of(region);
+        return S3Presigner.builder()
+                .region(awsRegion)
+                .credentialsProvider(StaticCredentialsProvider.create(
+                        AwsBasicCredentials.create(accessKey, secretKey)))
+                .build();
+    }
+}
+
+==> src/main/java/org/example/library_management_system/LibraryManagementSystemApplication.java <==
+package org.example.library_management_system;
+
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
+
+@SpringBootApplication
+public class LibraryManagementSystemApplication {
+
+    public static void main(String[] args) {
+        SpringApplication.run(LibraryManagementSystemApplication.class, args);
+
+    System.out.println("This is my first docker project");
+    }
+
+}
+
+==> src/main/java/org/example/library_management_system/Repository/UserRepository.java <==
+package org.example.library_management_system.Repository;
+
+import org.example.library_management_system.Models.User;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.stereotype.Repository;
+
+import java.util.Optional;
+import java.util.UUID;
+
+@Repository
+public interface UserRepository extends JpaRepository<User, UUID> {
+
+    boolean existsByEmail(String email);
+    Optional<User> findByEmail(String email);
+
+}
+
+==> src/main/java/org/example/library_management_system/Repository/BookBorrowRecordRepository.java <==
 package org.example.library_management_system.Repository;
 
 import org.example.library_management_system.Models.BookBorrowRecord;
@@ -153,30 +708,8 @@ public interface BookBorrowRecordRepository extends JpaRepository<BookBorrowReco
 
     List<BookBorrowRecord> findByUserIdOrderByIssuedAtDesc(UUID userId);
 }
--e 
 
-
-=== src/main/java/org/example/library_management_system/Repository/UserRepository.java ===
-package org.example.library_management_system.Repository;
-
-import org.example.library_management_system.Models.User;
-import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.stereotype.Repository;
-
-import java.util.Optional;
-import java.util.UUID;
-
-@Repository
-public interface UserRepository extends JpaRepository<User, UUID> {
-
-    boolean existsByEmail(String email);
-    Optional<User> findByEmail(String email);
-
-}
--e 
-
-
-=== src/main/java/org/example/library_management_system/Repository/CategoriesRepository.java ===
+==> src/main/java/org/example/library_management_system/Repository/CategoriesRepository.java <==
 package org.example.library_management_system.Repository;
 
 import org.example.library_management_system.Models.Categories;
@@ -197,14 +730,15 @@ public interface CategoriesRepository extends JpaRepository<Categories, UUID> {
 
     List<Categories> findByIsDeletedFalse();
 }
--e 
 
-
-=== src/main/java/org/example/library_management_system/Repository/BookRepository.java ===
+==> src/main/java/org/example/library_management_system/Repository/BookRepository.java <==
 package org.example.library_management_system.Repository;
 
+import jakarta.persistence.LockModeType;
 import org.example.library_management_system.Models.Books;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
@@ -222,107 +756,73 @@ public interface BookRepository extends JpaRepository<Books, UUID> {
 
     boolean existsByBookTitleAndAuthorNameAndIdNotAndIsDeletedFalse(String title, String author, UUID id);
 
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT b FROM Books b WHERE b.id = :id AND b.isDeleted = false")
     Optional<Books> findByIdWithLock(@Param("id") UUID id);
 }
--e 
 
-
-=== src/main/java/org/example/library_management_system/Services/CategoriesServices.java ===
+==> src/main/java/org/example/library_management_system/Services/S3Service.java <==
 package org.example.library_management_system.Services;
 
 import lombok.RequiredArgsConstructor;
-import org.example.library_management_system.Dtos.BookDtos.CategoriesRequestDTO;
-import org.example.library_management_system.Dtos.BookDtos.CategoriesResponseDTO;
-import org.example.library_management_system.Exceptions.ResourceConflictException;
-import org.example.library_management_system.Exceptions.ResourceNotFoundException;
-import org.example.library_management_system.Models.Categories;
-import org.example.library_management_system.Repository.CategoriesRepository;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.model.GetObjectRequest;
+import software.amazon.awssdk.services.s3.model.PutObjectRequest;
+import software.amazon.awssdk.services.s3.presigner.S3Presigner;
+import software.amazon.awssdk.services.s3.presigner.model.GetObjectPresignRequest;
+import software.amazon.awssdk.services.s3.presigner.model.PutObjectPresignRequest;
 
-import java.time.LocalDateTime;
-import java.util.List;
-import java.util.UUID;
+import java.time.Duration;
 
 @Service
 @RequiredArgsConstructor
-@Transactional(readOnly = true)
-public class CategoriesServices {
-    private final CategoriesRepository categoriesRepository;
+public class S3Service {
 
-    @Transactional
-    public CategoriesResponseDTO addCategory(CategoriesRequestDTO categoriesRequestDTO) {
-        boolean existBook = categoriesRepository.existsByNameIgnoreCaseAndIsDeletedFalse(categoriesRequestDTO.getName()
-                .trim());
-        if (existBook) {
-            throw new ResourceConflictException("This category already exist");
-        }
-        Categories createCategories = new Categories();
-        createCategories.setName(categoriesRequestDTO.getName()
-                .trim());
-        createCategories.setDescription(categoriesRequestDTO.getDescription());
-        Categories saveCategories = categoriesRepository.save(createCategories);
-        return mapToDTO(saveCategories);
-    }
+    private final S3Presigner s3Presigner;
 
-    @Transactional
-    public CategoriesResponseDTO updateCategory(CategoriesRequestDTO categoriesRequestDTO, UUID categoryId) {
-        Categories updateBook = findCategoryOrThrow(categoryId);
-        String newName = categoriesRequestDTO.getName()
-                .trim();
-        if (!updateBook.getName()
-                .equalsIgnoreCase(newName) && categoriesRepository.existsByNameIgnoreCaseAndIsDeletedFalse(newName)) {
-            throw new ResourceConflictException("Category with name '" + newName + "' already exists");
-        }
-        updateBook.setName(categoriesRequestDTO.getName()
-                .trim());
-        updateBook.setDescription(categoriesRequestDTO.getDescription());
-        Categories saveUpdateBook = categoriesRepository.save(updateBook);
-        return mapToDTO(saveUpdateBook);
-    }
+    @Value("${aws.s3.bucket-name}")
+    private String bucketName;
 
-    @Transactional
-    public String deleteCategories(UUID categoryId) {
-        Categories findCategories = findCategoryOrThrow(categoryId);
-        findCategories.setDeleted(true);
-        findCategories.setDeletedTime(LocalDateTime.now());
-        categoriesRepository.save(findCategories);
-        return "Categories deleted successfully";
-    }
-
-
-    public List<CategoriesResponseDTO> allCategory() {
-        return categoriesRepository.findByIsDeletedFalse()
-                .stream()
-                .map(this::mapToDTO)
-                .toList();
-    }
-
-    //++++++++++++++++++++++++++++++++ helper +++++++++++++++++++++++++++++++++++++\\\\
-
-    private Categories findCategoryOrThrow(UUID categoryId) {
-        return categoriesRepository.findByIdAndIsDeletedFalse(categoryId)
-                .orElseThrow(() -> new ResourceNotFoundException("Category not found"));
-    }
-
-    private CategoriesResponseDTO mapToDTO(Categories categories) {
-        return CategoriesResponseDTO.builder()
-                .id(categories.getId())
-                .name(categories.getName())
-                .description(categories.getDescription())
-                .createdAt(categories.getCreatedAt())
+    public String generatePresignedUploadUrl(String s3Key, String contentType) {
+        PutObjectRequest putObjectRequest = PutObjectRequest.builder()
+                .bucket(bucketName)
+                .key(s3Key)
+                .contentType(contentType)
                 .build();
+
+        PutObjectPresignRequest presignRequest = PutObjectPresignRequest.builder()
+                .signatureDuration(Duration.ofMinutes(10))
+                .putObjectRequest(putObjectRequest)
+                .build();
+
+        return s3Presigner.presignPutObject(presignRequest).url().toString();
     }
-}-e 
 
+    public String generatePresignedDownloadUrl(String s3Key) {
+        GetObjectRequest getObjectRequest = GetObjectRequest.builder()
+                .bucket(bucketName)
+                .key(s3Key)
+                .build();
 
-=== src/main/java/org/example/library_management_system/Services/BookServices.java ===
+        GetObjectPresignRequest presignRequest = GetObjectPresignRequest.builder()
+                .signatureDuration(Duration.ofMinutes(15))
+                .getObjectRequest(getObjectRequest)
+                .build();
+
+        return s3Presigner.presignGetObject(presignRequest).url().toString();
+    }
+}
+==> src/main/java/org/example/library_management_system/Services/BookServices.java <==
 package org.example.library_management_system.Services;
 
 import jakarta.validation.constraints.NotBlank;
 import lombok.RequiredArgsConstructor;
 import org.example.library_management_system.Dtos.BookDtos.BookRequestDTO;
 import org.example.library_management_system.Dtos.BookDtos.BookResponseDTO;
+import org.example.library_management_system.Dtos.BookDtos.BookUploadDtos.BookPresignedUrlResponseDTO;
+import org.example.library_management_system.Dtos.BookDtos.BookUploadDtos.BookUploadRequestDTO;
 import org.example.library_management_system.Enums.BookEnums;
 import org.example.library_management_system.Exceptions.ResourceConflictException;
 import org.example.library_management_system.Exceptions.ResourceNotFoundException;
@@ -330,6 +830,7 @@ import org.example.library_management_system.Models.Books;
 import org.example.library_management_system.Models.Categories;
 import org.example.library_management_system.Repository.BookRepository;
 import org.example.library_management_system.Repository.CategoriesRepository;
+import org.example.library_management_system.Repository.UserRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -342,6 +843,8 @@ import java.util.UUID;
 @Transactional(readOnly = true)
 public class BookServices {
 
+    private final S3Service s3Service;
+    private final UserRepository userRepository;
     private final BookRepository bookRepository;
     private final CategoriesRepository categoriesRepository;
 
@@ -357,7 +860,14 @@ public class BookServices {
             throw new ResourceConflictException("This book by the same author already exists");
         }
 
-        Categories categories = categoriesRepository.findByNameIgnoreCaseAndIsDeletedFalse(bookRequestDTO.getCategory().trim()).orElseThrow(() -> new ResourceNotFoundException("Category" + bookRequestDTO.getCategory() + "no found"));
+        Categories categories = categoriesRepository.findByNameIgnoreCaseAndIsDeletedFalse(bookRequestDTO.getCategory()
+                        .trim())
+                .orElseThrow(() -> new ResourceNotFoundException("Category" + bookRequestDTO.getCategory() + "no found"));
+
+        BookEnums.BookType parsedType = parseBookType(bookRequestDTO.getType());
+        if (parsedType != BookEnums.BookType.EBOOK && bookRequestDTO.getTotalCopies() < 1) {
+            throw new IllegalArgumentException("Physical books must have at least 1 copy");
+        }
 
         Books book = new Books();
         book.setBookTitle(bookRequestDTO.getTitle());
@@ -365,7 +875,7 @@ public class BookServices {
         book.setPrice(bookRequestDTO.getPrice());
         book.setBookLength(bookRequestDTO.getLength());
         book.setCategory(categories);
-        book.setBookType(parseBookType(bookRequestDTO.getType()));
+        book.setBookType(parsedType);
         book.setTotalCopies(bookRequestDTO.getTotalCopies());
         book.setAvailableCopies(bookRequestDTO.getTotalCopies());
 
@@ -387,7 +897,14 @@ public class BookServices {
             throw new ResourceConflictException("This book by the same author already exists");
         }
 
-        Categories categories = categoriesRepository.findByNameIgnoreCaseAndIsDeletedFalse(bookRequestDTO.getCategory().trim()).orElseThrow(() -> new ResourceNotFoundException("Category" + bookRequestDTO.getCategory() + "no found"));
+        Categories categories = categoriesRepository.findByNameIgnoreCaseAndIsDeletedFalse(bookRequestDTO.getCategory()
+                        .trim())
+                .orElseThrow(() -> new ResourceNotFoundException("Category" + bookRequestDTO.getCategory() + "no found"));
+
+        BookEnums.BookType parsedType = parseBookType(bookRequestDTO.getType());
+        if (parsedType != BookEnums.BookType.EBOOK && bookRequestDTO.getTotalCopies() < 1) {
+            throw new IllegalArgumentException("Physical books must have at least 1 copy");
+        }
 
         int currentlyIssued = book.getTotalCopies() - book.getAvailableCopies();
         int newTotal = bookRequestDTO.getTotalCopies();
@@ -402,7 +919,7 @@ public class BookServices {
         book.setPrice(bookRequestDTO.getPrice());
         book.setBookLength(bookRequestDTO.getLength());
         book.setCategory(categories);
-        book.setBookType(parseBookType(bookRequestDTO.getType()));
+        book.setBookType(parsedType);
 
         Books updateBook = bookRepository.save(book);
         return mapToResponseDTO(updateBook);
@@ -429,6 +946,47 @@ public class BookServices {
                 .toList();
     }
 
+    //+++++++++++++++++++++++++++++++++++++ E-Book upload method +++++++++++++++++++++++++++++++++++++++++++++++++\\
+
+    @Transactional
+    public BookPresignedUrlResponseDTO generateBookUploadUrl(UUID bookId, BookUploadRequestDTO bookUploadRequestDTO) {
+        Books book = findActiveBookById(bookId);
+        if (!"application/pdf".equalsIgnoreCase(bookUploadRequestDTO.getContentType()
+                .trim())) {
+            throw new IllegalArgumentException("Only pdf files are allowed");
+        }
+        String cleanFileName = bookUploadRequestDTO.getFileName()
+                .trim()
+                .replaceAll("[^a-zA-Z0-9._-]", "_");
+
+        String s3Key = "books/" + book.getId() + "/" + UUID.randomUUID() + "-" + cleanFileName;
+        String uploadUrl = s3Service.generatePresignedUploadUrl(s3Key, "application/pdf");
+        return BookPresignedUrlResponseDTO.builder()
+                .bookUrl(uploadUrl)
+                .s3Key(s3Key)
+                .expiresInMinute(10)
+                .build();
+    }
+
+    public BookResponseDTO confirmUpload(UUID bookId, String s3Key) {
+        Books book = findActiveBookById(bookId);
+
+        if (s3Key == null || !s3Key.startsWith("books/" + bookId + "/")) {
+            throw new IllegalArgumentException("Url is not valid");
+        }
+        book.setBookUrl(s3Key);
+        return mapToResponseDTO(bookRepository.save(book));
+    }
+
+    public String bookUrl (UUID bookId){
+        Books books = findActiveBookById(bookId);
+        if(books.getBookUrl() == null || books.getBookUrl().isBlank()){
+            throw new ResourceNotFoundException("Pdf book not available for this book");
+        }
+        return s3Service.generatePresignedDownloadUrl(books.getBookUrl());
+    }
+
+    ///////////////////////////////////////////////////  Helper Method /////////////////////////////////////////////////////////////////////////////////////////////
     private Books findActiveBookById(UUID bookId) {
         return bookRepository.findByIdAndIsDeletedFalse(bookId)
                 .orElseThrow(() -> new ResourceNotFoundException("Book not found with id: " + bookId));
@@ -439,7 +997,8 @@ public class BookServices {
             throw new IllegalArgumentException("Book type cannot be blank");
         }
         try {
-            return BookEnums.BookType.valueOf(type.toUpperCase().trim());
+            return BookEnums.BookType.valueOf(type.toUpperCase()
+                    .trim());
         } catch (IllegalArgumentException e) {
             throw new IllegalArgumentException("Invalid book type: " + type + ". Allowed values: " + java.util.Arrays.toString(BookEnums.BookType.values()));
         }
@@ -452,7 +1011,6 @@ public class BookServices {
                 .author(book.getAuthorName())
                 .price(book.getPrice())
                 .length(book.getBookLength())
-                .bookUrl(book.getBookUrl())
                 .createdAt(book.getCreatedAt())
                 .totalCopies(book.getTotalCopies())
                 .availableCopies(book.getAvailableCopies())
@@ -460,10 +1018,8 @@ public class BookServices {
                 .type(book.getBookType() != null ? book.getBookType().name() : null)
                 .build();
     }
-}-e 
-
-
-=== src/main/java/org/example/library_management_system/Services/BorrowService.java ===
+}
+==> src/main/java/org/example/library_management_system/Services/BorrowService.java <==
 package org.example.library_management_system.Services;
 
 import lombok.RequiredArgsConstructor;
@@ -578,10 +1134,8 @@ public class BorrowService {
                 .build();
     }
 }
--e 
 
-
-=== src/main/java/org/example/library_management_system/Services/AuthServices.java ===
+==> src/main/java/org/example/library_management_system/Services/AuthServices.java <==
 package org.example.library_management_system.Services;
 
 import lombok.RequiredArgsConstructor;
@@ -664,260 +1218,95 @@ public class AuthServices {
 
 }
 
--e 
 
-
-=== src/main/java/org/example/library_management_system/Models/Books.java ===
-package org.example.library_management_system.Models;
-
-import jakarta.persistence.*;
-import jakarta.validation.constraints.NotBlank;
-import lombok.Getter;
-import lombok.Setter;
-import org.example.library_management_system.Enums.BookEnums;
-import org.hibernate.annotations.CreationTimestamp;
-import org.hibernate.annotations.UpdateTimestamp;
-
-import java.time.LocalDateTime;
-import java.util.*;
-
-@Entity
-@Table(name = "books")
-@Getter
-@Setter
-public class Books {
-    @Id
-    @GeneratedValue(strategy = GenerationType.UUID)
-    private UUID id;
-
-    @Column(nullable = false)
-    @NotBlank(message = "Book Name is required")
-    private String bookTitle;
-
-    @NotBlank(message = "Author Name is required")
-    private String authorName;
-
-    private int bookLength;
-    private int price;
-    private String bookUrl;
-
-    @Column(nullable = false)
-    private Integer totalCopies;
-
-    @Column(nullable = false)
-    private Integer availableCopies;
-
-    @Version
-    private Long version;
-
-    @Enumerated(EnumType.STRING)
-    private BookEnums.BookType bookType;
-
-    @OneToMany(mappedBy = "book", fetch = FetchType.LAZY)
-    private List<BookBorrowRecord> borrowRecords = new ArrayList<>();
-
-    @JoinColumn(name = "category_id")
-    @ManyToOne(fetch = FetchType.LAZY)
-    private Categories category;
-
-    @Column(name = "is_deleted")
-    private boolean isDeleted = false;
-
-    @Column(name = "deleted_at")
-    private LocalDateTime deletedAt;
-
-    private LocalDateTime bookPublishDate;
-
-    @CreationTimestamp
-    @Column(name = "created_at", nullable = false, updatable = false)
-    private LocalDateTime createdAt;
-
-    @UpdateTimestamp
-    @Column(name = "updated_at", nullable = false)
-    private LocalDateTime updatedAt;
-}-e 
-
-
-=== src/main/java/org/example/library_management_system/Models/BookBorrowRecord.java ===
-package org.example.library_management_system.Models;
-
-import jakarta.persistence.*;
-import lombok.*;
-import org.hibernate.annotations.CreationTimestamp;
-
-import java.time.LocalDateTime;
-import java.util.UUID;
-
-@Entity
-@Table(name = "book_borrow_records")
-@Getter
-@Setter
-@Builder
-@NoArgsConstructor
-@AllArgsConstructor
-public class BookBorrowRecord {
-
-    @Id
-    @GeneratedValue(strategy = GenerationType.UUID)
-    private UUID id;
-
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "user_id", nullable = false)
-    private User user;
-
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "book_id", nullable = false)
-    private Books book;
-
-    @Enumerated(EnumType.STRING)
-    @Column(nullable = false)
-    private BorrowStatus status;
-
-    @CreationTimestamp
-    @Column(name = "issued_at", nullable = false, updatable = false)
-    private LocalDateTime issuedAt;
-
-    @Column(name = "due_date", nullable = false)
-    private LocalDateTime dueDate;
-
-    @Column(name = "returned_at")
-    private LocalDateTime returnedAt;
-
-    public enum BorrowStatus {
-        ISSUED,
-        RETURNED
-    }
-}-e 
-
-
-=== src/main/java/org/example/library_management_system/Models/Categories.java ===
-package org.example.library_management_system.Models;
-
-import jakarta.persistence.*;
-import lombok.Getter;
-import lombok.Setter;
-import org.hibernate.annotations.CreationTimestamp;
-import org.hibernate.annotations.UpdateTimestamp;
-
-import java.time.LocalDateTime;
-import java.util.UUID;
-
-
-@Entity
-@Getter
-@Setter
-@Table(name = "Book_Categories")
-public class Categories {
-    @Id
-    @GeneratedValue(strategy = GenerationType.UUID)
-    private UUID id;
-    private String name;
-    private String description;
-    private boolean isDeleted = false;
-    private LocalDateTime deletedTime;
-    @CreationTimestamp
-    @Column(name = "created_at", nullable = false, updatable = false)
-    private LocalDateTime createdAt;
-    @UpdateTimestamp
-    @Column(name = "updated_at", nullable = false)
-    private LocalDateTime updatedAt;
-
-}
--e 
-
-
-=== src/main/java/org/example/library_management_system/Models/User.java ===
-package org.example.library_management_system.Models;
-
-import jakarta.persistence.*;
-import jakarta.validation.constraints.Email;
-import jakarta.validation.constraints.NotBlank;
-import lombok.Getter;
-import lombok.Setter;
-import org.example.library_management_system.Enums.UserEnum;
-import org.hibernate.annotations.CreationTimestamp;
-import org.hibernate.annotations.UpdateTimestamp;
-
-import java.time.LocalDateTime;
-import java.util.*;
-
-@Entity
-@Table(name = "Users")
-@Getter
-@Setter
-public class User {
-    @Id
-    @GeneratedValue(strategy = GenerationType.UUID)
-    private UUID id;
-    @NotBlank(message = "Username ise required")
-    @Column(unique = true)
-    private String username;
-
-    @NotBlank(message = "Email field cannot be left blank")
-    @Email(message = "Please enter a valid email address format")
-    @Column(unique = true, nullable = false)
-    private String email;
-
-    private String password;
-    private String address;
-    private int age;
-    private String contact;
-
-    // Purana @ManyToMany wala Set<Books> borrowedBooks hata kar yeh lagao:
-    @OneToMany(mappedBy = "user", fetch = FetchType.LAZY)
-    private List<BookBorrowRecord> borrowRecords = new ArrayList<>();
-
-    @Enumerated(EnumType.STRING)
-    private UserEnum.Role role;
-    @CreationTimestamp
-    @Column(name = "created_at", nullable = false, updatable = false)
-    private LocalDateTime createdAt;
-    @UpdateTimestamp
-    @Column(name = "updated_at", nullable = false)
-    private LocalDateTime updatedAt;
-
-}
--e 
-
-
-=== src/main/java/org/example/library_management_system/Security/CustomUserDetailsService.java ===
-package org.example.library_management_system.Security;
-
+==> src/main/java/org/example/library_management_system/Services/CategoriesServices.java <==
+package org.example.library_management_system.Services;
 
 import lombok.RequiredArgsConstructor;
-import org.example.library_management_system.Models.User;
-import org.example.library_management_system.Repository.UserRepository;
-import org.jspecify.annotations.NonNull;
-import org.springframework.security.core.authority.SimpleGrantedAuthority;
-import org.springframework.security.core.userdetails.UserDetails;
-import org.springframework.security.core.userdetails.UserDetailsService;
-import org.springframework.security.core.userdetails.UsernameNotFoundException;
+import org.example.library_management_system.Dtos.BookDtos.CategoriesRequestDTO;
+import org.example.library_management_system.Dtos.BookDtos.CategoriesResponseDTO;
+import org.example.library_management_system.Exceptions.ResourceConflictException;
+import org.example.library_management_system.Exceptions.ResourceNotFoundException;
+import org.example.library_management_system.Models.Categories;
+import org.example.library_management_system.Repository.CategoriesRepository;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDateTime;
 import java.util.List;
+import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
-public class CustomUserDetailsService implements UserDetailsService {
+@Transactional(readOnly = true)
+public class CategoriesServices {
+    private final CategoriesRepository categoriesRepository;
 
-    private final UserRepository userRepository;
+    @Transactional
+    public CategoriesResponseDTO addCategory(CategoriesRequestDTO categoriesRequestDTO) {
+        boolean existBook = categoriesRepository.existsByNameIgnoreCaseAndIsDeletedFalse(categoriesRequestDTO.getName()
+                .trim());
+        if (existBook) {
+            throw new ResourceConflictException("This category already exist");
+        }
+        Categories createCategories = new Categories();
+        createCategories.setName(categoriesRequestDTO.getName()
+                .trim());
+        createCategories.setDescription(categoriesRequestDTO.getDescription());
+        Categories saveCategories = categoriesRepository.save(createCategories);
+        return mapToDTO(saveCategories);
+    }
 
-    @Override
-    public UserDetails loadUserByUsername(@NonNull String email) throws UsernameNotFoundException{
-        User user = userRepository.findByEmail(email).orElseThrow(()-> new UsernameNotFoundException("User not found this email"+email));
+    @Transactional
+    public CategoriesResponseDTO updateCategory(CategoriesRequestDTO categoriesRequestDTO, UUID categoryId) {
+        Categories updateBook = findCategoryOrThrow(categoryId);
+        String newName = categoriesRequestDTO.getName()
+                .trim();
+        if (!updateBook.getName()
+                .equalsIgnoreCase(newName) && categoriesRepository.existsByNameIgnoreCaseAndIsDeletedFalse(newName)) {
+            throw new ResourceConflictException("Category with name '" + newName + "' already exists");
+        }
+        updateBook.setName(categoriesRequestDTO.getName()
+                .trim());
+        updateBook.setDescription(categoriesRequestDTO.getDescription());
+        Categories saveUpdateBook = categoriesRepository.save(updateBook);
+        return mapToDTO(saveUpdateBook);
+    }
 
-        var authority = new SimpleGrantedAuthority("ROLE_"+ user.getRole().name());
-        return new org.springframework.security.core.userdetails.User(
-                user.getEmail(),
-                user.getPassword(),
-                List.of(authority)
-        );
+    @Transactional
+    public String deleteCategories(UUID categoryId) {
+        Categories findCategories = findCategoryOrThrow(categoryId);
+        findCategories.setDeleted(true);
+        findCategories.setDeletedTime(LocalDateTime.now());
+        categoriesRepository.save(findCategories);
+        return "Categories deleted successfully";
+    }
+
+
+    public List<CategoriesResponseDTO> allCategory() {
+        return categoriesRepository.findByIsDeletedFalse()
+                .stream()
+                .map(this::mapToDTO)
+                .toList();
+    }
+
+    //++++++++++++++++++++++++++++++++ helper +++++++++++++++++++++++++++++++++++++\\\\
+
+    private Categories findCategoryOrThrow(UUID categoryId) {
+        return categoriesRepository.findByIdAndIsDeletedFalse(categoryId)
+                .orElseThrow(() -> new ResourceNotFoundException("Category not found"));
+    }
+
+    private CategoriesResponseDTO mapToDTO(Categories categories) {
+        return CategoriesResponseDTO.builder()
+                .id(categories.getId())
+                .name(categories.getName())
+                .description(categories.getDescription())
+                .createdAt(categories.getCreatedAt())
+                .build();
     }
 }
--e 
-
-
-=== src/main/java/org/example/library_management_system/Security/SecurityConfig.java ===
+==> src/main/java/org/example/library_management_system/Security/SecurityConfig.java <==
 package org.example.library_management_system.Security;
 
 import lombok.RequiredArgsConstructor;
@@ -972,73 +1361,43 @@ public class SecurityConfig {
     public AuthenticationManager authenticationManager(AuthenticationConfiguration config) throws Exception {
         return config.getAuthenticationManager();
     }
-}-e 
-
-
-=== src/main/java/org/example/library_management_system/Security/JwtServices.java ===
+}
+==> src/main/java/org/example/library_management_system/Security/CustomUserDetailsService.java <==
 package org.example.library_management_system.Security;
 
 
-import io.jsonwebtoken.Claims;
-import io.jsonwebtoken.Jwts;
-import io.jsonwebtoken.io.Decoders;
-import io.jsonwebtoken.security.Keys;
-import org.springframework.beans.factory.annotation.Value;
+import lombok.RequiredArgsConstructor;
+import org.example.library_management_system.Models.User;
+import org.example.library_management_system.Repository.UserRepository;
+import org.jspecify.annotations.NonNull;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.userdetails.UserDetails;
+import org.springframework.security.core.userdetails.UserDetailsService;
+import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.stereotype.Service;
 
-import javax.crypto.SecretKey;
-import java.util.Date;
-import java.util.Map;
-import java.util.function.Function;
+import java.util.List;
 
 @Service
-public class JwtServices {
+@RequiredArgsConstructor
+public class CustomUserDetailsService implements UserDetailsService {
 
-    @Value("${jwt.secret}")
-    private String jwtSecretKey;
-    @Value("${jwt.expiration}")
-    private Long jwtExpiry;
-    public String generateToken(UserDetails userDetails, String role){
-        return Jwts.builder()
-                .claims(Map.of("role", role))
-                .subject(userDetails.getUsername())
-                .issuedAt(new Date(System.currentTimeMillis()))
-                .expiration(new Date(System.currentTimeMillis()+jwtExpiry))
-                .signWith(getSignInKey())
-                .compact();
+    private final UserRepository userRepository;
 
-    }
-    public String extractUsername(String token){
-        return extractClaim(token, Claims::getSubject);
-    }
-    public boolean isTokenValid(String token, UserDetails userDetails) {
-        final String username = extractUsername(token);
-        return (username.equals(userDetails.getUsername())) && !isTokenExpired(token);
-    }
+    @Override
+    public UserDetails loadUserByUsername(@NonNull String email) throws UsernameNotFoundException{
+        User user = userRepository.findByEmail(email).orElseThrow(()-> new UsernameNotFoundException("User not found this email"+email));
 
-    private boolean isTokenExpired(String token) {
-        return extractClaim(token, Claims::getExpiration).before(new Date());
-    }
-
-    private <T> T extractClaim(String token, Function<Claims, T> claimsResolver) {
-        final Claims claims = Jwts.parser()
-                .verifyWith(getSignInKey())
-                .build()
-                .parseSignedClaims(token)
-                .getPayload();
-        return claimsResolver.apply(claims);
-    }
-
-    private SecretKey getSignInKey(){
-        byte[] keyByte = Decoders.BASE64.decode(jwtSecretKey);
-        return Keys.hmacShaKeyFor(keyByte);
+        var authority = new SimpleGrantedAuthority("ROLE_"+ user.getRole().name());
+        return new org.springframework.security.core.userdetails.User(
+                user.getEmail(),
+                user.getPassword(),
+                List.of(authority)
+        );
     }
 }
--e 
 
-
-=== src/main/java/org/example/library_management_system/Security/JwtAuthFilter.java ===
+==> src/main/java/org/example/library_management_system/Security/JwtAuthFilter.java <==
 package org.example.library_management_system.Security;
 
 import jakarta.servlet.FilterChain;
@@ -1098,29 +1457,111 @@ public class JwtAuthFilter extends OncePerRequestFilter {
             handlerExceptionResolver.resolveException(request, response, null, ex);
         }
     }
-}-e 
+}
+==> src/main/java/org/example/library_management_system/Security/JwtServices.java <==
+package org.example.library_management_system.Security;
 
 
-=== src/main/java/org/example/library_management_system/LibraryManagementSystemApplication.java ===
-package org.example.library_management_system;
+import io.jsonwebtoken.Claims;
+import io.jsonwebtoken.Jwts;
+import io.jsonwebtoken.io.Decoders;
+import io.jsonwebtoken.security.Keys;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.security.core.userdetails.UserDetails;
+import org.springframework.stereotype.Service;
 
-import org.springframework.boot.SpringApplication;
-import org.springframework.boot.autoconfigure.SpringBootApplication;
+import javax.crypto.SecretKey;
+import java.util.Date;
+import java.util.Map;
+import java.util.function.Function;
 
-@SpringBootApplication
-public class LibraryManagementSystemApplication {
+@Service
+public class JwtServices {
 
-    public static void main(String[] args) {
-        SpringApplication.run(LibraryManagementSystemApplication.class, args);
+    @Value("${jwt.secret}")
+    private String jwtSecretKey;
+    @Value("${jwt.expiration}")
+    private Long jwtExpiry;
+    public String generateToken(UserDetails userDetails, String role){
+        return Jwts.builder()
+                .claims(Map.of("role", role))
+                .subject(userDetails.getUsername())
+                .issuedAt(new Date(System.currentTimeMillis()))
+                .expiration(new Date(System.currentTimeMillis()+jwtExpiry))
+                .signWith(getSignInKey())
+                .compact();
 
-    System.out.println("This is my first docker project");
+    }
+    public String extractUsername(String token){
+        return extractClaim(token, Claims::getSubject);
+    }
+    public boolean isTokenValid(String token, UserDetails userDetails) {
+        final String username = extractUsername(token);
+        return (username.equals(userDetails.getUsername())) && !isTokenExpired(token);
     }
 
+    private boolean isTokenExpired(String token) {
+        return extractClaim(token, Claims::getExpiration).before(new Date());
+    }
+
+    private <T> T extractClaim(String token, Function<Claims, T> claimsResolver) {
+        final Claims claims = Jwts.parser()
+                .verifyWith(getSignInKey())
+                .build()
+                .parseSignedClaims(token)
+                .getPayload();
+        return claimsResolver.apply(claims);
+    }
+
+    private SecretKey getSignInKey(){
+        byte[] keyByte = Decoders.BASE64.decode(jwtSecretKey);
+        return Keys.hmacShaKeyFor(keyByte);
+    }
 }
--e 
+
+==> src/main/java/org/example/library_management_system/Dtos/AuthDtos/LoginResponseDTO.java <==
+package org.example.library_management_system.Dtos.AuthDtos;
+
+import lombok.AllArgsConstructor;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+
+import java.util.UUID;
+
+@Data
+@AllArgsConstructor
+@NoArgsConstructor
+public class LoginResponseDTO {
+    private UUID id;
+    private String email;
+    private String token;
+}
+
+==> src/main/java/org/example/library_management_system/Dtos/AuthDtos/LoginRequestDTO.java <==
+package org.example.library_management_system.Dtos.AuthDtos;
+
+import jakarta.validation.constraints.Email;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
+import lombok.AllArgsConstructor;
+import lombok.Data;
+import lombok.NoArgsConstructor;
 
 
-=== src/main/java/org/example/library_management_system/Dtos/AuthDtos/RegisterResponseDTO.java ===
+@Data
+@AllArgsConstructor
+@NoArgsConstructor
+public class LoginRequestDTO {
+    //next step : add email or username any method
+    @NotBlank
+    @Email
+    private String email;
+    @NotBlank
+    @Size(min = 6)
+    private String password;
+}
+
+==> src/main/java/org/example/library_management_system/Dtos/AuthDtos/RegisterResponseDTO.java <==
 package org.example.library_management_system.Dtos.AuthDtos;
 
 import lombok.AllArgsConstructor;
@@ -1138,30 +1579,8 @@ public class RegisterResponseDTO {
     private String email;
     private String token;
 }
--e 
 
-
-=== src/main/java/org/example/library_management_system/Dtos/AuthDtos/LoginResponseDTO.java ===
-package org.example.library_management_system.Dtos.AuthDtos;
-
-import lombok.AllArgsConstructor;
-import lombok.Data;
-import lombok.NoArgsConstructor;
-
-import java.util.UUID;
-
-@Data
-@AllArgsConstructor
-@NoArgsConstructor
-public class LoginResponseDTO {
-    private UUID id;
-    private String email;
-    private String token;
-}
--e 
-
-
-=== src/main/java/org/example/library_management_system/Dtos/AuthDtos/RegisterRequestDTO.java ===
+==> src/main/java/org/example/library_management_system/Dtos/AuthDtos/RegisterRequestDTO.java <==
 package org.example.library_management_system.Dtos.AuthDtos;
 
 import jakarta.validation.constraints.Email;
@@ -1185,36 +1604,8 @@ public class RegisterRequestDTO {
     @Size(min = 6)
     private String password;
 }
--e 
 
-
-=== src/main/java/org/example/library_management_system/Dtos/AuthDtos/LoginRequestDTO.java ===
-package org.example.library_management_system.Dtos.AuthDtos;
-
-import jakarta.validation.constraints.Email;
-import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.Size;
-import lombok.AllArgsConstructor;
-import lombok.Data;
-import lombok.NoArgsConstructor;
-
-
-@Data
-@AllArgsConstructor
-@NoArgsConstructor
-public class LoginRequestDTO {
-    //next step : add email or username any method
-    @NotBlank
-    @Email
-    private String email;
-    @NotBlank
-    @Size(min = 6)
-    private String password;
-}
--e 
-
-
-=== src/main/java/org/example/library_management_system/Dtos/BorrowResponseDTO.java ===
+==> src/main/java/org/example/library_management_system/Dtos/BorrowResponseDTO.java <==
 package org.example.library_management_system.Dtos;
 
 import lombok.Builder;
@@ -1235,32 +1626,47 @@ public class BorrowResponseDTO {
     private LocalDateTime dueDate;
     private LocalDateTime returnAt;
 }
--e 
+
+==> src/main/java/org/example/library_management_system/Dtos/BookDtos/BookUploadDtos/BookPresignedUrlResponseDTO.java <==
+package org.example.library_management_system.Dtos.BookDtos.BookUploadDtos;
 
 
-=== src/main/java/org/example/library_management_system/Dtos/BookDtos/CategoriesResponseDTO.java ===
-package org.example.library_management_system.Dtos.BookDtos;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
 
-import lombok.*;
-
-import java.time.LocalDateTime;
-import java.util.UUID;
-
-@Getter
-@Setter
-@Builder
+@Data
 @AllArgsConstructor
 @NoArgsConstructor
-public class CategoriesResponseDTO {
-    private UUID id;
-    private String name;
-    private String description;
-    private LocalDateTime createdAt;
+@Builder
+public class BookPresignedUrlResponseDTO {
+    private String bookUrl;
+    private String s3Key;
+    private int expiresInMinute;
 }
--e 
 
+==> src/main/java/org/example/library_management_system/Dtos/BookDtos/BookUploadDtos/BookUploadRequestDTO.java <==
+package org.example.library_management_system.Dtos.BookDtos.BookUploadDtos;
 
-=== src/main/java/org/example/library_management_system/Dtos/BookDtos/CategoriesRequestDTO.java ===
+import jakarta.validation.constraints.NotBlank;
+import lombok.AllArgsConstructor;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+
+@Data
+@AllArgsConstructor
+@NoArgsConstructor
+public class BookUploadRequestDTO {
+    @NotBlank
+    private String fileName;
+
+    @NotBlank(message = "Content type is required")
+    private String contentType;
+
+}
+
+==> src/main/java/org/example/library_management_system/Dtos/BookDtos/CategoriesRequestDTO.java <==
 package org.example.library_management_system.Dtos.BookDtos;
 
 import jakarta.validation.constraints.NotBlank;
@@ -1280,42 +1686,8 @@ public class CategoriesRequestDTO {
     @Size(max = 1000, message = "Description must not exceed 1000 characters")
     private String description;
 }
--e 
 
-
-=== src/main/java/org/example/library_management_system/Dtos/BookDtos/BookResponseDTO.java ===
-package org.example.library_management_system.Dtos.BookDtos;
-
-
-import lombok.AllArgsConstructor;
-import lombok.Builder;
-import lombok.Data;
-import lombok.NoArgsConstructor;
-
-import java.time.LocalDateTime;
-import java.util.UUID;
-
-@Data
-@AllArgsConstructor
-@NoArgsConstructor
-@Builder
-public class BookResponseDTO {
-    private UUID id;
-    private String title;
-    private String author;
-    private int price;
-    private int length;
-    private String category;
-    private String type;
-    private String bookUrl;
-    private Integer totalCopies;
-    private Integer availableCopies;
-    private LocalDateTime createdAt;
-}
--e 
-
-
-=== src/main/java/org/example/library_management_system/Dtos/BookDtos/BookRequestDTO.java ===
+==> src/main/java/org/example/library_management_system/Dtos/BookDtos/BookRequestDTO.java <==
 package org.example.library_management_system.Dtos.BookDtos;
 
 
@@ -1346,13 +1718,61 @@ public class BookRequestDTO {
     @NotBlank(message = "Type is required")
     private String type;
     @NotNull(message = "Total copies is required")
-    @Min(value = 1, message = "At least 1 copy is required")
+    @Min(value = 0, message = "At least 1 copy is required")
     private Integer totalCopies;
 }
--e 
+
+==> src/main/java/org/example/library_management_system/Dtos/BookDtos/CategoriesResponseDTO.java <==
+package org.example.library_management_system.Dtos.BookDtos;
+
+import lombok.*;
+
+import java.time.LocalDateTime;
+import java.util.UUID;
+
+@Getter
+@Setter
+@Builder
+@AllArgsConstructor
+@NoArgsConstructor
+public class CategoriesResponseDTO {
+    private UUID id;
+    private String name;
+    private String description;
+    private LocalDateTime createdAt;
+}
+
+==> src/main/java/org/example/library_management_system/Dtos/BookDtos/BookResponseDTO.java <==
+package org.example.library_management_system.Dtos.BookDtos;
 
 
-=== src/main/java/org/example/library_management_system/Dtos/ErrorResponseDTO.java ===
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+
+import java.time.LocalDateTime;
+import java.util.UUID;
+
+@Data
+@AllArgsConstructor
+@NoArgsConstructor
+@Builder
+public class BookResponseDTO {
+    private UUID id;
+    private String title;
+    private String author;
+    private int price;
+    private int length;
+    private String category;
+    private String type;
+    private boolean hasPdf;
+    private Integer totalCopies;
+    private Integer availableCopies;
+    private LocalDateTime createdAt;
+}
+
+==> src/main/java/org/example/library_management_system/Dtos/ErrorResponseDTO.java <==
 package org.example.library_management_system.Dtos;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
@@ -1378,264 +1798,3 @@ public class ErrorResponseDTO {
     private String message;
     private String path;
 }
--e 
-
-
-=== src/main/java/org/example/library_management_system/Controllers/BorrowController.java ===
-package org.example.library_management_system.Controllers;
-
-
-import lombok.RequiredArgsConstructor;
-import org.example.library_management_system.Dtos.BorrowResponseDTO;
-import org.example.library_management_system.Services.BorrowService;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
-import org.springframework.security.core.Authentication;
-import org.springframework.web.bind.annotation.*;
-
-import java.util.List;
-import java.util.UUID;
-
-@RestController
-@RequiredArgsConstructor
-@RequestMapping("/api/v1")
-public class BorrowController {
-
-    private final BorrowService borrowService;
-
-    @PostMapping("/borrowBook/{bookId}")
-    public ResponseEntity<BorrowResponseDTO> borrowBookController(@PathVariable UUID bookId, Authentication authentication) {
-        BorrowResponseDTO responseDTO = borrowService.borrowBook(bookId, authentication.getName());
-        return ResponseEntity.status(HttpStatus.CREATED)
-                .body(responseDTO);
-    }
-
-    @PostMapping("/returnBook/{borrowId}")
-    public ResponseEntity<BorrowResponseDTO> returnBookController(@PathVariable UUID borrowId, Authentication authentication) {
-        BorrowResponseDTO responseDTO = borrowService.returnBook(authentication.getName(), borrowId);
-        return ResponseEntity.status(HttpStatus.OK)
-                .body(responseDTO);
-    }
-
-    @GetMapping("/myBooks")
-    public ResponseEntity<List<BorrowResponseDTO>> getMyAllBook(Authentication authentication) {
-        List<BorrowResponseDTO> responseDTOS = borrowService.myAllBorrowBook(authentication.getName());
-        return ResponseEntity.status(HttpStatus.OK)
-                .body(responseDTOS);
-    }
-}
--e 
-
-
-=== src/main/java/org/example/library_management_system/Controllers/AuthController.java ===
-package org.example.library_management_system.Controllers;
-
-
-import jakarta.validation.Valid;
-import lombok.RequiredArgsConstructor;
-import org.example.library_management_system.Dtos.AuthDtos.LoginRequestDTO;
-import org.example.library_management_system.Dtos.AuthDtos.LoginResponseDTO;
-import org.example.library_management_system.Dtos.AuthDtos.RegisterRequestDTO;
-import org.example.library_management_system.Dtos.AuthDtos.RegisterResponseDTO;
-import org.example.library_management_system.Services.AuthServices;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
-
-@RestController
-@RequestMapping("/api/v1/auth")
-@RequiredArgsConstructor
-public class AuthController {
-    private final AuthServices authServices;
-
-    @PostMapping("/registerUser")
-    public ResponseEntity<RegisterResponseDTO> userRegistrationController(@Valid @RequestBody RegisterRequestDTO registerRequestDTO){
-        return ResponseEntity.status(HttpStatus.CREATED).body(authServices.registerService(registerRequestDTO));
-    }
-
-    @PostMapping("/loginUser")
-    public ResponseEntity<LoginResponseDTO> userLoginController(@Valid @RequestBody LoginRequestDTO loginRequestDTO){
-        return ResponseEntity.status(HttpStatus.OK).body(authServices.loginService(loginRequestDTO));
-    }
-}
--e 
-
-
-=== src/main/java/org/example/library_management_system/Controllers/CategoriesController.java ===
-package org.example.library_management_system.Controllers;
-
-import jakarta.validation.Valid;
-import lombok.RequiredArgsConstructor;
-import org.example.library_management_system.Dtos.BookDtos.CategoriesRequestDTO;
-import org.example.library_management_system.Dtos.BookDtos.CategoriesResponseDTO;
-import org.example.library_management_system.Services.CategoriesServices;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
-import org.springframework.security.access.prepost.PreAuthorize;
-import org.springframework.web.bind.annotation.*;
-
-import java.util.List;
-import java.util.UUID;
-
-@RestController
-@RequiredArgsConstructor
-@RequestMapping("/api/v1")
-public class CategoriesController {
-    private final CategoriesServices categoriesServices;
-
-    @PreAuthorize("hasRole('ADMIN')")
-    @PostMapping("/addCategory")
-    public ResponseEntity<CategoriesResponseDTO> addCategoriesController(@Valid @RequestBody CategoriesRequestDTO categoriesRequestDTO) {
-        CategoriesResponseDTO responseDTO = categoriesServices.addCategory(categoriesRequestDTO);
-        return ResponseEntity.status(HttpStatus.CREATED).body(responseDTO);
-    }
-
-    @PreAuthorize("hasRole('ADMIN')")
-    @PatchMapping("/updateCategories/{categoriesId}")
-    public ResponseEntity<CategoriesResponseDTO> updateCategoriesController(@Valid @RequestBody CategoriesRequestDTO categoriesRequestDTO, @PathVariable UUID categoriesId) {
-        CategoriesResponseDTO responseDTO = categoriesServices.updateCategory(categoriesRequestDTO, categoriesId);
-        return ResponseEntity.status(HttpStatus.OK).body(responseDTO);
-    }
-
-    @PreAuthorize("hasRole('ADMIN')")
-    @DeleteMapping("/deleteCategories/{categoriesId}")
-    public ResponseEntity<String> deleteCategoriesDto(@Valid @PathVariable UUID categoriesId) {
-        String response = categoriesServices.deleteCategories(categoriesId);
-        return ResponseEntity.ok(response);
-    }
-
-    @GetMapping("/getAllCategories")
-    public ResponseEntity<List<CategoriesResponseDTO>> getAllCategories() {
-        List<CategoriesResponseDTO> responseDTOS = categoriesServices.allCategory();
-        return ResponseEntity.status(HttpStatus.OK).body(responseDTOS);
-    }
-}
--e 
-
-
-=== src/main/java/org/example/library_management_system/Controllers/BooksController.java ===
-package org.example.library_management_system.Controllers;
-
-
-import jakarta.validation.Valid;
-import lombok.RequiredArgsConstructor;
-import org.example.library_management_system.Dtos.BookDtos.BookRequestDTO;
-import org.example.library_management_system.Dtos.BookDtos.BookResponseDTO;
-import org.example.library_management_system.Services.BookServices;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
-import org.springframework.security.access.prepost.PreAuthorize;
-import org.springframework.web.bind.annotation.*;
-
-import java.util.List;
-import java.util.UUID;
-
-@RestController
-@RequestMapping("/api/v1")
-@RequiredArgsConstructor
-public class BooksController {
-
-    private final BookServices bookServices;
-
-    @PreAuthorize("hasRole('ADMIN')")
-    @PostMapping("/addBook")
-    public ResponseEntity<BookResponseDTO> createBookController(@Valid @RequestBody BookRequestDTO bookRequestDTO){
-        BookResponseDTO responseDTO = bookServices.addBook(bookRequestDTO);
-        return ResponseEntity.status(HttpStatus.CREATED).body(responseDTO);
-    }
-
-    @GetMapping("/getAllBooks")
-    public ResponseEntity<List<BookResponseDTO>> getAllBookController(){
-        List<BookResponseDTO> responseDTOS = bookServices.getAllBooks();
-        return ResponseEntity.ok(responseDTOS);
-    }
-
-    @PreAuthorize("hasRole('ADMIN')")
-    @PatchMapping("/updateBook/{bookId}")
-    public ResponseEntity<BookResponseDTO> updateBookController(@Valid @RequestBody BookRequestDTO bookRequestDTO, @PathVariable UUID bookId){
-        BookResponseDTO responseDTO = bookServices.updateBook(bookRequestDTO, bookId);
-
-        return ResponseEntity.status(HttpStatus.OK).body(responseDTO);
-    }
-
-    @PreAuthorize("hasRole('ADMIN')")
-    @DeleteMapping("/deleteBook/{bookId}")
-    public ResponseEntity<String> deleteBookController(@Valid @PathVariable UUID bookId){
-        String deleteResponse = bookServices.deleteBook(bookId);
-        return ResponseEntity.ok(deleteResponse);
-    }
-
-}
--e 
-
-
-=== src/main/java/org/example/library_management_system/Enums/UserEnum.java ===
-package org.example.library_management_system.Enums;
-
-public class UserEnum{
-    public enum Role{
-        ADMIN, USER
-    }
-
-}
--e 
-
-
-=== src/main/java/org/example/library_management_system/Enums/BookEnums.java ===
-package org.example.library_management_system.Enums;
-
-public class BookEnums {
-
-    public enum BookCategory {
-        // --- FICTION ---
-        FICTION,
-        ACTION_ADVENTURE,
-        CLASSICS,
-        DRAMA,
-        FANTASY,
-        HISTORICAL_FICTION,
-        HORROR,
-        MYSTERY_THRILLER,
-        ROMANCE,
-        SCIENCE_FICTION,
-
-        // --- NON-FICTION ---
-        NON_FICTION,
-        ARTS_PHOTOGRAPHY,
-        BIOGRAPHY_AUTOBIOGRAPHY,
-        BUSINESS_FINANCE,
-        COMPUTER_SCIENCE_TECH,
-        HISTORY,
-        PHILOSOPHY,
-        POLITICS_CIVICS,
-        POETRY,
-        SELF_HELP_MOTIVATION,
-        SCIENCE_NATURE,
-
-        // --- ACADEMIC & PROFESSIONAL ---
-        ACADEMIC_EDUCATION,
-        LAW_LEGAL_STUDIES,
-        MEDICAL_HEALTH,
-        REFERENCE,
-
-        // --- OTHERS ---
-        CHILDREN_BOOKS,
-        COMICS_GRAPHIC_NOVELS,
-        OTHER
-    }
-
-    public enum BookType {
-        HARDCOVER,       // Premium physical book with a rigid protective cover
-        PAPERBACK,       // Standard physical book with a flexible paper cover
-        EBOOK,           // Digital version (PDF, EPUB, Kindle format)
-        AUDIOBOOK,       // Audio recording of the book being read aloud
-        MAGAZINE,        // Periodical publication / journal format
-        COMIC_BOOK,      // Sequential art/panel format
-        JOURNAL_NOTEBOOK // Blank or ruled book meant for writing
-    }
-}-e 
-
-

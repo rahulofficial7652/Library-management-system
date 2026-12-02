@@ -21,7 +21,7 @@ public class BookResponseDTO {
     private int length;
     private String category;
     private String type;
-    private String bookUrl;
+    private boolean hasPdf;
     private Integer totalCopies;
     private Integer availableCopies;
     private LocalDateTime createdAt;
