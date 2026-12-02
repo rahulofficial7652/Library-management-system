@@ -9,7 +9,9 @@ import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
 
 import java.time.LocalDateTime;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
 
 @Entity
 @Table(name = "books")
@@ -36,9 +38,6 @@ public class Books {
 
     @Column(nullable = false)
     private Integer availableCopies;
-
-    @Version
-    private Long version;
 
     @Enumerated(EnumType.STRING)
     private BookEnums.BookType bookType;

@@ -134,6 +134,28 @@ public class UnauthorizedException extends RuntimeException{
 -e 
 
 
+=== src/main/java/org/example/library_management_system/Repository/BookBorrowRecordRepository.java ===
+package org.example.library_management_system.Repository;
+
+import org.example.library_management_system.Models.BookBorrowRecord;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.stereotype.Repository;
+
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+@Repository
+public interface BookBorrowRecordRepository extends JpaRepository<BookBorrowRecord, UUID> {
+    boolean existsByUserIdAndBookIdAndStatus(UUID userId, UUID bookId, BookBorrowRecord.BorrowStatus status);
+
+    Optional<BookBorrowRecord> findByIdAndUserIdAndStatus(UUID id, UUID bookId, BookBorrowRecord.BorrowStatus status);
+
+    List<BookBorrowRecord> findByUserIdOrderByIssuedAtDesc(UUID userId);
+}
+-e 
+
+
 === src/main/java/org/example/library_management_system/Repository/UserRepository.java ===
 package org.example.library_management_system.Repository;
 
@@ -183,6 +205,7 @@ package org.example.library_management_system.Repository;
 
 import org.example.library_management_system.Models.Books;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
@@ -190,12 +213,16 @@ import java.util.Optional;
 import java.util.UUID;
 
 @Repository
-public interface BookRepository extends JpaRepository <Books, UUID> {
+public interface BookRepository extends JpaRepository<Books, UUID> {
     boolean existsByBookTitleAndAuthorNameAndIsDeletedFalse(String title, String author);
-   List<Books> findByIsDeletedFalse();
+
+    List<Books> findByIsDeletedFalse();
 
     Optional<Books> findByIdAndIsDeletedFalse(UUID uuid);
+
     boolean existsByBookTitleAndAuthorNameAndIdNotAndIsDeletedFalse(String title, String author, UUID id);
+
+    Optional<Books> findByIdWithLock(@Param("id") UUID id);
 }
 -e 
 
@@ -225,12 +252,14 @@ public class CategoriesServices {
 
     @Transactional
     public CategoriesResponseDTO addCategory(CategoriesRequestDTO categoriesRequestDTO) {
-        boolean existBook = categoriesRepository.existsByNameIgnoreCaseAndIsDeletedFalse(categoriesRequestDTO.getName().trim());
+        boolean existBook = categoriesRepository.existsByNameIgnoreCaseAndIsDeletedFalse(categoriesRequestDTO.getName()
+                .trim());
         if (existBook) {
             throw new ResourceConflictException("This category already exist");
         }
         Categories createCategories = new Categories();
-        createCategories.setName(categoriesRequestDTO.getName().trim());
+        createCategories.setName(categoriesRequestDTO.getName()
+                .trim());
         createCategories.setDescription(categoriesRequestDTO.getDescription());
         Categories saveCategories = categoriesRepository.save(createCategories);
         return mapToDTO(saveCategories);
@@ -239,12 +268,14 @@ public class CategoriesServices {
     @Transactional
     public CategoriesResponseDTO updateCategory(CategoriesRequestDTO categoriesRequestDTO, UUID categoryId) {
         Categories updateBook = findCategoryOrThrow(categoryId);
-        String newName = categoriesRequestDTO.getName().trim();
-        if (!updateBook.getName().equalsIgnoreCase(newName) &&
-                categoriesRepository.existsByNameIgnoreCaseAndIsDeletedFalse(newName)) {
+        String newName = categoriesRequestDTO.getName()
+                .trim();
+        if (!updateBook.getName()
+                .equalsIgnoreCase(newName) && categoriesRepository.existsByNameIgnoreCaseAndIsDeletedFalse(newName)) {
             throw new ResourceConflictException("Category with name '" + newName + "' already exists");
         }
-        updateBook.setName(categoriesRequestDTO.getName().trim());
+        updateBook.setName(categoriesRequestDTO.getName()
+                .trim());
         updateBook.setDescription(categoriesRequestDTO.getDescription());
         Categories saveUpdateBook = categoriesRepository.save(updateBook);
         return mapToDTO(saveUpdateBook);
@@ -270,7 +301,8 @@ public class CategoriesServices {
     //++++++++++++++++++++++++++++++++ helper +++++++++++++++++++++++++++++++++++++\\\\
 
     private Categories findCategoryOrThrow(UUID categoryId) {
-        return categoriesRepository.findByIdAndIsDeletedFalse(categoryId).orElseThrow(() -> new ResourceNotFoundException("Category not found"));
+        return categoriesRepository.findByIdAndIsDeletedFalse(categoryId)
+                .orElseThrow(() -> new ResourceNotFoundException("Category not found"));
     }
 
     private CategoriesResponseDTO mapToDTO(Categories categories) {
@@ -429,6 +461,124 @@ public class BookServices {
                 .build();
     }
 }-e 
+
+
+=== src/main/java/org/example/library_management_system/Services/BorrowService.java ===
+package org.example.library_management_system.Services;
+
+import lombok.RequiredArgsConstructor;
+import org.example.library_management_system.Dtos.BorrowResponseDTO;
+import org.example.library_management_system.Exceptions.ResourceConflictException;
+import org.example.library_management_system.Exceptions.ResourceNotFoundException;
+import org.example.library_management_system.Models.BookBorrowRecord;
+import org.example.library_management_system.Models.Books;
+import org.example.library_management_system.Models.User;
+import org.example.library_management_system.Repository.BookBorrowRecordRepository;
+import org.example.library_management_system.Repository.BookRepository;
+import org.example.library_management_system.Repository.UserRepository;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.UUID;
+
+@Service
+@RequiredArgsConstructor
+@Transactional(readOnly = true)
+public class BorrowService {
+    private final UserRepository userRepository;
+    private final BookRepository bookRepository;
+    private final BookBorrowRecordRepository borrowRecordRepository;
+
+    //+++++++++++++++++++++++++++ Borrow Book ++++++++++++++++++++++++++++++++++++++++\\
+    @Transactional
+    public BorrowResponseDTO borrowBook(UUID bookId, String userEmail) {
+        User user = userRepository.findByEmail(userEmail)
+                .orElseThrow(() -> new ResourceNotFoundException("User not found"));
+
+        Books books = bookRepository.findByIdWithLock(bookId)
+                .orElseThrow(() -> new ResourceNotFoundException("Book not found or already deleted"));
+        if (books.getAvailableCopies() <= 0) {
+            throw new ResourceConflictException("Book out of stock");
+        }
+        boolean alreadyBorrow = borrowRecordRepository.existsByUserIdAndBookIdAndStatus(user.getId(), bookId, BookBorrowRecord.BorrowStatus.ISSUED);
+        if (alreadyBorrow) {
+            throw new ResourceConflictException("Book already borrowed and not return yet");
+        }
+
+        books.setAvailableCopies(books.getAvailableCopies() - 1);
+        bookRepository.save(books);
+
+        BookBorrowRecord record = BookBorrowRecord.builder()
+                .user(user)
+                .book(books)
+                .status(BookBorrowRecord.BorrowStatus.ISSUED)
+                .issuedAt(LocalDateTime.now())
+                .dueDate(LocalDateTime.now()
+                        .plusDays(14))
+                .build();
+
+        BookBorrowRecord savedRecord = borrowRecordRepository.save(record);
+        return mapToDTO(savedRecord, books.getAvailableCopies());
+    }
+
+    //+++++++++++++++++++++++++++ Return Book ++++++++++++++++++++++++++++++++++++++++\\
+    @Transactional
+
+    public BorrowResponseDTO returnBook(String userEmail, UUID borrowId) {
+        User user = userRepository.findByEmail(userEmail)
+                .orElseThrow(() -> new ResourceNotFoundException("User not found"));
+
+        BookBorrowRecord record = borrowRecordRepository.findByIdAndUserIdAndStatus(borrowId, user.getId(), BookBorrowRecord.BorrowStatus.ISSUED)
+                .orElseThrow(() -> new ResourceNotFoundException("Active record not found"));
+
+        Books books = bookRepository.findByIdWithLock(record.getBook()
+                        .getId())
+                .orElseThrow(() -> new ResourceNotFoundException("Book not found"));
+
+        record.setStatus(BookBorrowRecord.BorrowStatus.RETURNED);
+        record.setReturnedAt(LocalDateTime.now());
+        borrowRecordRepository.save(record);
+
+        books.setAvailableCopies(books.getAvailableCopies() + 1);
+        bookRepository.save(books);
+
+        return mapToDTO(record, books.getAvailableCopies());
+    }
+
+    //+++++++++++++++++++++++++++ get All purchase Book ++++++++++++++++++++++++++++++++++++++++\\
+
+
+    public List<BorrowResponseDTO> myAllBorrowBook(String userEmail) {
+        User user = userRepository.findByEmail(userEmail)
+                .orElseThrow(() -> new ResourceNotFoundException("User not found"));
+        return borrowRecordRepository.findByUserIdOrderByIssuedAtDesc(user.getId())
+                .stream()
+                .map(record -> mapToDTO(record, record.getBook()
+                        .getAvailableCopies()))
+                .toList();
+    }
+
+
+    private BorrowResponseDTO mapToDTO(BookBorrowRecord record, Integer remainCopies) {
+        return BorrowResponseDTO
+                .builder().
+                borrowId(record.getId())
+                .bookId(record.getBook()
+                        .getId())
+                .bookTitle(record.getBook()
+                        .getBookTitle())
+                .status(record.getStatus()
+                        .name())
+                .availableCopes(remainCopies)
+                .issueAt(record.getIssuedAt())
+                .dueDate(record.getDueDate())
+                .returnAt(record.getReturnedAt())
+                .build();
+    }
+}
+-e 
 
 
 === src/main/java/org/example/library_management_system/Services/AuthServices.java ===
@@ -1064,6 +1214,30 @@ public class LoginRequestDTO {
 -e 
 
 
+=== src/main/java/org/example/library_management_system/Dtos/BorrowResponseDTO.java ===
+package org.example.library_management_system.Dtos;
+
+import lombok.Builder;
+import lombok.Data;
+
+import java.time.LocalDateTime;
+import java.util.UUID;
+
+@Data
+@Builder
+public class BorrowResponseDTO {
+    private UUID bookId;
+    private UUID borrowId;
+    private String bookTitle;
+    private String status;
+    private Integer availableCopes;
+    private LocalDateTime issueAt;
+    private LocalDateTime dueDate;
+    private LocalDateTime returnAt;
+}
+-e 
+
+
 === src/main/java/org/example/library_management_system/Dtos/BookDtos/CategoriesResponseDTO.java ===
 package org.example.library_management_system.Dtos.BookDtos;
 
@@ -1203,6 +1377,52 @@ public class ErrorResponseDTO {
     private String error;
     private String message;
     private String path;
+}
+-e 
+
+
+=== src/main/java/org/example/library_management_system/Controllers/BorrowController.java ===
+package org.example.library_management_system.Controllers;
+
+
+import lombok.RequiredArgsConstructor;
+import org.example.library_management_system.Dtos.BorrowResponseDTO;
+import org.example.library_management_system.Services.BorrowService;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
+import java.util.UUID;
+
+@RestController
+@RequiredArgsConstructor
+@RequestMapping("/api/v1")
+public class BorrowController {
+
+    private final BorrowService borrowService;
+
+    @PostMapping("/borrowBook/{bookId}")
+    public ResponseEntity<BorrowResponseDTO> borrowBookController(@PathVariable UUID bookId, Authentication authentication) {
+        BorrowResponseDTO responseDTO = borrowService.borrowBook(bookId, authentication.getName());
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(responseDTO);
+    }
+
+    @PostMapping("/returnBook/{borrowId}")
+    public ResponseEntity<BorrowResponseDTO> returnBookController(@PathVariable UUID borrowId, Authentication authentication) {
+        BorrowResponseDTO responseDTO = borrowService.returnBook(authentication.getName(), borrowId);
+        return ResponseEntity.status(HttpStatus.OK)
+                .body(responseDTO);
+    }
+
+    @GetMapping("/myBooks")
+    public ResponseEntity<List<BorrowResponseDTO>> getMyAllBook(Authentication authentication) {
+        List<BorrowResponseDTO> responseDTOS = borrowService.myAllBorrowBook(authentication.getName());
+        return ResponseEntity.status(HttpStatus.OK)
+                .body(responseDTOS);
+    }
 }
 -e 
 

@@ -22,12 +22,14 @@ public class CategoriesServices {
 
     @Transactional
     public CategoriesResponseDTO addCategory(CategoriesRequestDTO categoriesRequestDTO) {
-        boolean existBook = categoriesRepository.existsByNameIgnoreCaseAndIsDeletedFalse(categoriesRequestDTO.getName().trim());
+        boolean existBook = categoriesRepository.existsByNameIgnoreCaseAndIsDeletedFalse(categoriesRequestDTO.getName()
+                .trim());
         if (existBook) {
             throw new ResourceConflictException("This category already exist");
         }
         Categories createCategories = new Categories();
-        createCategories.setName(categoriesRequestDTO.getName().trim());
+        createCategories.setName(categoriesRequestDTO.getName()
+                .trim());
         createCategories.setDescription(categoriesRequestDTO.getDescription());
         Categories saveCategories = categoriesRepository.save(createCategories);
         return mapToDTO(saveCategories);
@@ -36,12 +38,14 @@ public class CategoriesServices {
     @Transactional
     public CategoriesResponseDTO updateCategory(CategoriesRequestDTO categoriesRequestDTO, UUID categoryId) {
         Categories updateBook = findCategoryOrThrow(categoryId);
-        String newName = categoriesRequestDTO.getName().trim();
-        if (!updateBook.getName().equalsIgnoreCase(newName) &&
-                categoriesRepository.existsByNameIgnoreCaseAndIsDeletedFalse(newName)) {
+        String newName = categoriesRequestDTO.getName()
+                .trim();
+        if (!updateBook.getName()
+                .equalsIgnoreCase(newName) && categoriesRepository.existsByNameIgnoreCaseAndIsDeletedFalse(newName)) {
             throw new ResourceConflictException("Category with name '" + newName + "' already exists");
         }
-        updateBook.setName(categoriesRequestDTO.getName().trim());
+        updateBook.setName(categoriesRequestDTO.getName()
+                .trim());
         updateBook.setDescription(categoriesRequestDTO.getDescription());
         Categories saveUpdateBook = categoriesRepository.save(updateBook);
         return mapToDTO(saveUpdateBook);
@@ -67,7 +71,8 @@ public class CategoriesServices {
     //++++++++++++++++++++++++++++++++ helper +++++++++++++++++++++++++++++++++++++\\\\
 
     private Categories findCategoryOrThrow(UUID categoryId) {
-        return categoriesRepository.findByIdAndIsDeletedFalse(categoryId).orElseThrow(() -> new ResourceNotFoundException("Category not found"));
+        return categoriesRepository.findByIdAndIsDeletedFalse(categoryId)
+                .orElseThrow(() -> new ResourceNotFoundException("Category not found"));
     }
 
     private CategoriesResponseDTO mapToDTO(Categories categories) {
