@@ -22,12 +22,13 @@ public class BookRequestDTO {
     @Positive
     private Integer price;
     @Positive
+    @NotNull(message = "Book length required")
     private Integer length;
     @NotBlank(message = "Category is required")
     private String category;
     @NotBlank(message = "Type is required")
     private String type;
-    @NotNull(message = "Total copies is required")
+    @NotNull(message = "Total copies cannot be negative")
     @Min(value = 0, message = "At least 1 copy is required")
     private Integer totalCopies;
 }

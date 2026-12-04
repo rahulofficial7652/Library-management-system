@@ -31,6 +31,12 @@ public class BorrowService {
         User user = userRepository.findByEmail(userEmail)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found"));
 
+        int totalBorrowBook = borrowRecordRepository.countByUserIdAndStatus(user.getId(), BookBorrowRecord.BorrowStatus.ISSUED);
+
+        if(totalBorrowBook >=5){
+            throw new ResourceConflictException("You cannot borrow more than 5 books at a time");
+        }
+
         Books books = bookRepository.findByIdWithLock(bookId)
                 .orElseThrow(() -> new ResourceNotFoundException("Book not found or already deleted"));
         if (books.getAvailableCopies() <= 0) {
@@ -64,12 +70,10 @@ public class BorrowService {
         User user = userRepository.findByEmail(userEmail)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found"));
 
-        BookBorrowRecord record = borrowRecordRepository.findByIdAndUserIdAndStatus(borrowId, user.getId(), BookBorrowRecord.BorrowStatus.ISSUED)
+        BookBorrowRecord record = borrowRecordRepository.findByIdAndUserIdAndStatusWithLock(borrowId, user.getId(), BookBorrowRecord.BorrowStatus.ISSUED)
                 .orElseThrow(() -> new ResourceNotFoundException("Active record not found"));
 
-        Books books = bookRepository.findByIdWithLock(record.getBook()
-                        .getId())
-                .orElseThrow(() -> new ResourceNotFoundException("Book not found"));
+        Books books = bookRepository.findByIdWithLock(record.getBook().getId()).orElseThrow(() -> new ResourceNotFoundException("Book not found"));
 
         record.setStatus(BookBorrowRecord.BorrowStatus.RETURNED);
         record.setReturnedAt(LocalDateTime.now());

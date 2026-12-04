@@ -74,9 +74,9 @@ public class BookServices {
     @Transactional
     public BookResponseDTO updateBook(BookRequestDTO bookRequestDTO, UUID bookId) {
 
-        Books book = findActiveBookById(bookId);
-        boolean existBook = bookRepository.existsByBookTitleAndAuthorNameAndIdNotAndIsDeletedFalse(
-                bookRequestDTO.getTitle(),
+        Books book = bookRepository.findByIdWithLock(bookId).orElseThrow(()-> new ResourceNotFoundException("Book not found with id: " + bookId));
+        boolean existBook = bookRepository.existsByBookTitleIgnoreCaseAndAuthorNameIgnoreCaseAndIdNotAndIsDeletedFalse(
+                bookRequestDTO.getTitle().trim(),
                 bookRequestDTO.getAuthor(),
                 bookId
         );
@@ -86,7 +86,7 @@ public class BookServices {
 
         Categories categories = categoriesRepository.findByNameIgnoreCaseAndIsDeletedFalse(bookRequestDTO.getCategory()
                         .trim())
-                .orElseThrow(() -> new ResourceNotFoundException("Category" + bookRequestDTO.getCategory() + "no found"));
+                .orElseThrow(() -> new ResourceNotFoundException("Category " + bookRequestDTO.getCategory() + " no found"));
 
         BookEnums.BookType parsedType = parseBookType(bookRequestDTO.getType());
         if (parsedType != BookEnums.BookType.EBOOK && bookRequestDTO.getTotalCopies() < 1) {
@@ -100,8 +100,7 @@ public class BookServices {
         }
         book.setTotalCopies(newTotal);
         book.setAvailableCopies(newTotal - currentlyIssued);
-
-        book.setBookTitle(bookRequestDTO.getTitle());
+        book.setBookTitle(bookRequestDTO.getTitle().trim());
         book.setAuthorName(bookRequestDTO.getAuthor());
         book.setPrice(bookRequestDTO.getPrice());
         book.setBookLength(bookRequestDTO.getLength());
@@ -116,7 +115,12 @@ public class BookServices {
     @Transactional
     public String deleteBook(UUID bookId) {
 
-        Books findBook = findActiveBookById(bookId);
+        Books findBook = bookRepository.findByIdWithLock(bookId)
+                .orElseThrow(() -> new ResourceNotFoundException("Book not found with id: " + bookId));
+        boolean isIssuedBook = borrowRecordRepository.existsByBookIdAndStatus(bookId, BookBorrowRecord.BorrowStatus.ISSUED);
+        if(isIssuedBook){
+            throw new ResourceConflictException("This is is already issued, you can not delete");
+        }
 
         findBook.setDeleted(true);
         findBook.setDeletedAt(LocalDateTime.now());

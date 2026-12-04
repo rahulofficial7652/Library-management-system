@@ -14,10 +14,12 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor
 @Builder
 public class RegisterRequestDTO {
+    @NotBlank(message = "User Name is required")
     private String userName;
     @NotBlank
-    @Email
+    @Email(message = "Enter the valid email")
     private String email;
+    @NotBlank(message = "Password must required")
     @Size(min = 6)
     private String password;
 }

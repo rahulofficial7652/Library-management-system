@@ -1,5 +1,6 @@
 package org.example.library_management_system.Repository;
 
+import org.example.library_management_system.Models.BookBorrowRecord;
 import org.example.library_management_system.Models.User;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
